@@ -8,9 +8,9 @@ Mantis owns what each check accepts, what it measures, and how it reports the re
 
 - Keep each check usable on its own, even when sharing code would make it easier to ship the tools together.
 
-## Compatibility at the caller
+## Speed and simplicity
 
-- Keep the behavior callers depend on when moving a check, even if that means keeping an old entry point alongside a new one.
+- Keep the path from input to result short, and let the caller's task decide which steps belong.
 
 ## Proof from the shipped artifact
 
@@ -21,5 +21,5 @@ Mantis owns what each check accepts, what it measures, and how it reports the re
 - Mantis judges the declared policy but does not choose it for a repository.
 - Product teams own their builds, routes, product assertions, and deployments.
 
-A change aligns when it makes one check easier to adopt without changing the behavior an existing caller relies on.
-A change should be resisted when it couples unrelated checks or moves a product decision into the check.
+A change aligns when it makes a check easier to adopt or faster to run without making its result harder to verify.
+A change should be resisted when it couples unrelated checks, copies an interface without need, or takes a decision from the product.

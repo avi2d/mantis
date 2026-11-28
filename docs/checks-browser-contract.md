@@ -3,7 +3,8 @@ kind: reference
 ---
 # Checks browser contract
 
-The Browser pilot uses the published `@avi2dg/checks` browser command as its compatibility baseline.
+These observations come from the published `@avi2dg/checks` browser command.
+The [Browser pilot criteria](browser-pilot.md) define what Mantis must prove.
 
 ## Baseline
 
@@ -11,12 +12,12 @@ Checks main at [`3de0125bff61b511d571da356c6e9e54f705f32d`](https://github.com/a
 The npm registry records that commit as the version's `gitHead`.
 The browser launcher, runner, argument parser, config reader, declaration, report code, and JSON Schema match byte for byte.
 
-## Executable baseline proof
+## Reproducing the observations
 
 `bun run check:checks-contract` downloads the published `0.122.0` tarball and invokes its installed `checks-browser` and `checks-workflows` bins.
 It installs Checks in a scratch consumer outside the workspace.
 The proof refuses a `TMPDIR` inside the workspace and removes the fixtures on exit, including on `SIGINT` and `SIGTERM`.
-It uses the exit and output contract below as its oracle, without launching Chrome.
+It checks only the published Checks package, without launching Chrome.
 
 | Fixture | Expected result |
 | --- | --- |
