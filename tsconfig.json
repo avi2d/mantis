@@ -1,0 +1,30 @@
+{
+  "extends": "@avi2dg/checks/tsconfig.effect.json",
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "Preserve",
+    "strict": true,
+    "noEmit": true,
+    "types": ["bun"],
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnosticSeverity": {
+          "anyUnknownInErrorContext": "error",
+          "unsafeEffectTypeAssertion": "error",
+          "missingEffectError": "error",
+          "unknownInEffectCatch": "error",
+          "globalErrorInEffectCatch": "error",
+          "globalErrorInEffectFailure": "error",
+          "catchUnfailableEffect": "error",
+          "catchAllToMapError": "off",
+          "catchToIgnore": "off",
+          "catchToOrElseSucceed": "off",
+          "missingReturnYieldStar": "error",
+          "floatingEffect": "error",
+          "outdatedApi": "error"
+        }
+      }
+    ]
+  }
+}

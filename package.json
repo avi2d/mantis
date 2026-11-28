@@ -1,0 +1,34 @@
+{
+  "name": "mantis",
+  "private": true,
+  "author": {
+    "name": "avi2d",
+    "email": "avi2dg@gmail.com"
+  },
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "bun run check:browser-pack && bun run check:checks-contract",
+    "check:checks-contract": "bun scripts/check-checks-contract.ts",
+    "lint": "oxlint && checks-lint --full",
+    "typecheck": "tsc --noEmit && effect-tsgo diagnostics --project tsconfig.json --format text --strict",
+    "check:browser-pack": "sh scripts/check-browser-pack.sh",
+    "test": "checks-test",
+    "test:fast": "checks-test --changed"
+  },
+  "devDependencies": {
+    "@avi2dg/checks": "0.122.0",
+    "@effect/tsgo": "0.45.0",
+    "@swc/core": "1.16.22",
+    "@types/bun": "1.4.5",
+    "dependency-cruiser": "18.9.0",
+    "effect": "4.1.6",
+    "jscpd": "5.4.3",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "typescript": "7.0.2"
+  }
+}
