@@ -11,6 +11,25 @@ Checks main at [`3de0125bff61b511d571da356c6e9e54f705f32d`](https://github.com/a
 The npm registry records that commit as the version's `gitHead`.
 The browser launcher, runner, argument parser, config reader, declaration, report code, and JSON Schema match byte for byte.
 
+## Executable baseline proof
+
+`bun run check:checks-contract` downloads the published `0.122.0` tarball and invokes its installed `checks-browser` and `checks-workflows` bins.
+It installs Checks in a scratch consumer and removes the fixtures on exit.
+It uses the exit and output contract below as its oracle, without launching Chrome.
+
+| Fixture | Expected result |
+| --- | --- |
+| Docs-only pull request without a plan | Exit 0, standard output starts with `browser:` and explains that no page was checked. |
+| Unknown flag or zero shard index | Exit 2, standard error starts with `browser:` and includes usage. |
+| Missing plan or unknown config key | Exit 2, standard error starts with `browser:` and names the refused input. |
+| Missing build directory | Exit 2, standard error starts with `browser:` and asks for the build. |
+| Empty shard with a missing declared route | Exit 1, standard output starts with `browser:` and names the missing route. |
+| Empty shard without missing routes | Exit 0, standard output starts with `browser:` and explains that the shard holds no check. |
+
+The proof also generates code and site workflows and compares their parsed required status contexts and gate dependencies.
+It rejects a missing browser dependency in the site gate or a renamed `checks` or `commitlint` context.
+It does not prove a completed browser walk, Chrome launch, hook execution, or rendered measurements.
+
 ## Command
 
 ```sh
@@ -88,6 +107,9 @@ Outside CI, an agent run also needs `test.allowAgentRunsOutsideCI` set to `true`
 ## Generated CI
 
 A generated site workflow runs `bunx checks-browser --pr` in the `browser` job after downloading the built site.
+The required status contexts are `checks` and `commitlint` in both generated code and site workflows.
+The aggregate job keeps the `checks` name and posts that context explicitly for manual dispatches.
+The title workflow posts `commitlint`, including after title edits.
 The aggregate `checks` job reads the browser job result and fails if that job failed.
 It accepts a skipped browser job only when the workflow allows that skip.
 The workflow allows a skip for a docs-only change or a change that reaches no route.

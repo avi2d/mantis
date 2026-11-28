@@ -11,6 +11,8 @@
     "packages/*"
   ],
   "scripts": {
+    "build": "bun run check:browser-pack && bun run check:checks-contract",
+    "check:checks-contract": "bun scripts/check-checks-contract.ts",
     "lint": "oxlint && checks-lint --full",
     "typecheck": "tsc --noEmit && effect-tsgo diagnostics --project tsconfig.json --format text --strict",
     "check:browser-pack": "sh scripts/check-browser-pack.sh",

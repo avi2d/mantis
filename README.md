@@ -21,8 +21,12 @@ Run the checks from the workspace root:
 
 - Run `bun run lint` for Oxlint and Checks.
 - Run `bun run typecheck` for TypeScript and the Checks Effect diagnostics.
+- Run `bun run test` for the Checks test runner.
+- Run `bunx checks-workflows` to check the generated workflows and local actions.
+- Run `bun run check:checks-contract` to compare the packed Checks CLI results and generated status contexts with the recorded contract.
 - Run `bun run check:browser-pack` to pack Browser and import it from a scratch consumer outside the workspace.
 
+`bun run build` runs both the Browser pack check and the Checks contract proof in the generated CI static job.
 The pack check installs a local tarball and does not publish or start a browser.
 
 ## Where things are
