@@ -1,9 +1,18 @@
 import { deepStrictEqual, equal, ok } from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdtempSync, realpathSync } from "node:fs";
+import { mkdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, sep } from "node:path";
 
-const root = Bun.fileURLToPath(new URL("../", import.meta.url));
-const scratch = await mkdtemp(join(root, ".checks-contract-"));
+const root = realpathSync(Bun.fileURLToPath(new URL("../", import.meta.url)));
+const temp = realpathSync(tmpdir());
+if (temp === root || temp.startsWith(root + sep)) {
+  console.error("Checks contract proof needs a TMPDIR outside the workspace.");
+  process.exit(1);
+}
+
+const scratch = mkdtempSync(join(temp, "checks-contract-"));
+const stop = new AbortController();
 const consumer = join(scratch, "consumer");
 const project = join(consumer, "project");
 const env = {
@@ -16,7 +25,8 @@ const env = {
 };
 
 async function run(args: readonly string[], cwd = project, overrides: Record<string, string> = {}) {
-  const child = Bun.spawn([...args], { cwd, env: { ...env, ...overrides }, stdout: "pipe", stderr: "pipe" });
+  stop.signal.throwIfAborted();
+  const child = Bun.spawn([...args], { cwd, env: { ...env, ...overrides }, stdout: "pipe", stderr: "pipe", signal: stop.signal });
   const [exit, stdout, stderr] = await Promise.all([
     child.exited,
     new Response(child.stdout).text(),
@@ -31,7 +41,7 @@ async function command(args: readonly string[], cwd = project) {
   return result.stdout.trim();
 }
 
-const git = (...args: string[]) => command(["git", "-c", "commit.gpgsign=false", "-c", "user.name=Contract fixture", "-c", "user.email=contract@example.invalid", ...args]);
+const git = (...args: string[]) => command(["git", ...args]);
 const browser = join(consumer, "node_modules/.bin/checks-browser");
 const workflows = join(consumer, "node_modules/.bin/checks-workflows");
 const config = join(project, "checks.browser.config.ts");
@@ -99,10 +109,21 @@ async function statusContexts(kind: "code" | "site") {
   console.log(`PASS generated ${kind} required status contexts: checks, commitlint`);
 }
 
+function interrupt(code: number) {
+  if (stop.signal.aborted) return;
+  process.exitCode = code;
+  stop.abort();
+}
+
+const onInterrupt = () => interrupt(130);
+const onTerminate = () => interrupt(143);
+process.on("SIGINT", onInterrupt);
+process.on("SIGTERM", onTerminate);
+
 try {
   await mkdir(project, { recursive: true });
   const archive = join(scratch, "checks-0.122.0.tgz");
-  const response = await fetch("https://registry.npmjs.org/@avi2dg/checks/-/checks-0.122.0.tgz");
+  const response = await fetch("https://registry.npmjs.org/@avi2dg/checks/-/checks-0.122.0.tgz", { signal: stop.signal });
   if (!response.ok) throw new Error(`Checks tarball: HTTP ${response.status}`);
   await Bun.write(archive, response);
   await Bun.write(join(consumer, "package.json"), JSON.stringify({
@@ -112,6 +133,9 @@ try {
   }));
   await command([process.execPath, "install", "--ignore-scripts"], consumer);
   await git("-c", "init.templateDir=", "init", "--quiet", "--initial-branch=main");
+  await git("config", "--local", "user.name", "Contract fixture");
+  await git("config", "--local", "user.email", "contract@example.invalid");
+  await git("config", "--local", "commit.gpgsign", "false");
   await Bun.write(join(project, "package.json"), JSON.stringify({ name: "checks-contract-fixture", private: true, scripts: { test: "checks-test" } }));
   await Bun.write(join(project, "README.md"), "# Contract fixture\n");
   await git("add", "README.md");
@@ -146,6 +170,10 @@ try {
   await rm(join(project, ".github"), { recursive: true });
   await command([process.execPath, workflows, "--write", "--pages", "contract", "--domain", "contract.example", "--production", "example/contract"]);
   await statusContexts("site");
+} catch (error) {
+  if (!stop.signal.aborted) throw error;
 } finally {
   await rm(scratch, { recursive: true, force: true });
+  process.off("SIGINT", onInterrupt);
+  process.off("SIGTERM", onTerminate);
 }

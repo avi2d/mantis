@@ -14,7 +14,8 @@ The browser launcher, runner, argument parser, config reader, declaration, repor
 ## Executable baseline proof
 
 `bun run check:checks-contract` downloads the published `0.122.0` tarball and invokes its installed `checks-browser` and `checks-workflows` bins.
-It installs Checks in a scratch consumer and removes the fixtures on exit.
+It installs Checks in a scratch consumer outside the workspace.
+The proof refuses a `TMPDIR` inside the workspace and removes the fixtures on exit, including on `SIGINT` and `SIGTERM`.
 It uses the exit and output contract below as its oracle, without launching Chrome.
 
 | Fixture | Expected result |
