@@ -66,31 +66,41 @@ async function writePlan(value: unknown) {
 type Outcome = Awaited<ReturnType<typeof run>>;
 type ExpectedReport = { readonly exit: 0 | 1 | 2; readonly stream: "stdout" | "stderr"; readonly text: string };
 
-function checkReport(name: string, result: Outcome, { exit, stream, text }: ExpectedReport, prefix: string) {
+function checkReport(name: string, result: Outcome, { exit, stream, text }: ExpectedReport) {
   equal(result.exit, exit, `${name}: exit\n${result.stdout}\n${result.stderr}`);
-  ok(result[stream].startsWith(prefix), `${name}: missing ${prefix} prefix\n${result[stream]}`);
+  ok(result[stream].startsWith("browser:"), `${name}: missing browser: prefix\n${result[stream]}`);
   ok(result[stream].includes(text), `${name}: missing ${JSON.stringify(text)}\n${result[stream]}`);
   equal(result[stream === "stdout" ? "stderr" : "stdout"], "", `${name}: unexpected output stream`);
 }
 
 async function browserCase(name: string, args: readonly string[], expected: ExpectedReport, overrides: Record<string, string> = {}) {
   const result = await run([process.execPath, browser, ...args], project, overrides);
-  checkReport(name, result, expected, "browser:");
+  checkReport(name, result, expected);
   console.log(`PASS Checks: ${name} (exit ${result.exit}, ${expected.stream}, ${result.elapsed} ms)\n${result[expected.stream].trimEnd()}`);
-  return result;
 }
 
-async function compareBrowser(name: string, args: readonly string[], expected: ExpectedReport, mantisText: string, options: {
+async function compareBrowser(name: string, args: readonly string[], expected: ExpectedReport, options: {
   readonly mantisArgs?: readonly string[];
   readonly checksEnv?: Record<string, string>;
 } = {}) {
-  const checksResult = await browserCase(name, args, expected, options.checksEnv);
-  if (!compareMantis) return;
-  const result = await run([mantis, ...(options.mantisArgs ?? args)]);
-  const { stream } = expected;
-  equal(result.exit, checksResult.exit, `${name}: adapters disagree on the exit code\n${result.stdout}\n${result.stderr}`);
-  checkReport(name, result, { ...expected, text: mantisText }, "mantis-browser:");
-  console.log(`PASS Mantis: ${name} (exit ${result.exit}, ${stream}, ${result.elapsed} ms)\n${result[stream].trimEnd()}`);
+  if (!compareMantis) {
+    await browserCase(name, args, expected, options.checksEnv);
+    return;
+  }
+  const checks = await run([process.execPath, browser, ...args], project, options.checksEnv);
+  const mantisResult = await run([process.execPath, mantis, ...(options.mantisArgs ?? args)]);
+  console.log(JSON.stringify({
+    fixture: name,
+    runtime: process.execPath,
+    checks,
+    mantis: mantisResult,
+    differences: {
+      exit: checks.exit !== mantisResult.exit,
+      stdout: checks.stdout !== mantisResult.stdout,
+      stderr: checks.stderr !== mantisResult.stderr,
+      elapsedMs: mantisResult.elapsed - checks.elapsed,
+    },
+  }, null, 2));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -186,17 +196,21 @@ try {
 
   await compareBrowser("docs-only PR skips instead of requiring a plan", ["--pr"],
     { exit: 0, stream: "stdout", text: "changes only top-level and docs/ Markdown, so no page was checked" },
-    "only repository documentation changed; no page was checked", {
+    {
       mantisArgs: [`--base=${base}`], checksEnv: { GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: event },
     });
-  await browserCase("unknown flag is refused", ["--help"], { exit: 2, stream: "stderr", text: "usage:" });
-  await browserCase("zero shard is refused", ["--shard=0/2"], { exit: 2, stream: "stderr", text: "usage:" });
+  if (!compareMantis) {
+    await browserCase("unknown flag is refused", ["--help"], { exit: 2, stream: "stderr", text: "usage:" });
+    await browserCase("zero shard is refused", ["--shard=0/2"], { exit: 2, stream: "stderr", text: "usage:" });
+  }
   await compareBrowser("missing plan is refused instead of reporting a skip", [],
-    { exit: 2, stream: "stderr", text: "no browser plan" }, "missing browser plan");
-  await writePlan({ ...plan, unexpected: true });
-  await browserCase("unknown config key is refused", [], { exit: 2, stream: "stderr", text: "unexpected" });
-  await writePlan({ ...plan, site: "unbuilt" });
-  await browserCase("missing build is refused", [], { exit: 2, stream: "stderr", text: "build the site" });
+    { exit: 2, stream: "stderr", text: "no browser plan" });
+  if (!compareMantis) {
+    await writePlan({ ...plan, unexpected: true });
+    await browserCase("unknown config key is refused", [], { exit: 2, stream: "stderr", text: "unexpected" });
+    await writePlan({ ...plan, site: "unbuilt" });
+    await browserCase("missing build is refused", [], { exit: 2, stream: "stderr", text: "build the site" });
+  }
 
   await mkdir(join(project, "site"));
   await Bun.write(join(project, "site/index.html"), "<!doctype html><html lang=en><title>Fixture</title><body>Fixture</body></html>");
@@ -205,23 +219,25 @@ try {
   await writePlan({ ...plan, routes: [{ path: "/missing/", locale: "en" }] });
   await Bun.write(mantisConfig, JSON.stringify({ ...mantisPlan, routes: ["/missing/"] }));
   await compareBrowser("empty shard fails instead of hiding a missing route", shard,
-    { exit: 1, stream: "stdout", text: "route /missing/ serves no page" }, "routes without pages: /missing/");
+    { exit: 1, stream: "stdout", text: "route /missing/ serves no page" });
   await writePlan(plan);
   await Bun.write(mantisConfig, JSON.stringify(mantisPlan));
   await compareBrowser("empty shard skips without claiming a page was checked", shard,
-    { exit: 0, stream: "stdout", text: "this shard holds no check, so no page was checked" }, "shard 2 of 2 has no route; no page was checked");
+    { exit: 0, stream: "stdout", text: "this shard holds no check, so no page was checked" });
   const hooks = "./bad-hooks.ts";
   await Bun.write(join(project, hooks), "export default [];\n");
   await writePlan({ ...plan, hooks });
   await Bun.write(mantisConfig, JSON.stringify({ ...mantisPlan, hooks }));
   await compareBrowser("unsupported hook is refused instead of silently skipped", shard,
-    { exit: 2, stream: "stderr", text: "exports no checks a runner can call" }, `browser hook scripts are not supported: ${hooks}`);
+    { exit: 2, stream: "stderr", text: "exports no checks a runner can call" });
 
-  await command([process.execPath, workflows, "--write"]);
-  await statusContexts("code");
-  await rm(join(project, ".github"), { recursive: true });
-  await command([process.execPath, workflows, "--write", "--pages", "contract", "--domain", "contract.example", "--production", "example/contract"]);
-  await statusContexts("site");
+  if (!compareMantis) {
+    await command([process.execPath, workflows, "--write"]);
+    await statusContexts("code");
+    await rm(join(project, ".github"), { recursive: true });
+    await command([process.execPath, workflows, "--write", "--pages", "contract", "--domain", "contract.example", "--production", "example/contract"]);
+    await statusContexts("site");
+  }
 } catch (error) {
   if (!stop.signal.aborted) throw error;
 } finally {

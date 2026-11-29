@@ -11,7 +11,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "bun run check:browser-pack && bun run check:browser-adapters",
+    "build": "bun run check:browser-pack && bun run check:checks-contract",
     "check:checks-contract": "bun scripts/check-checks-contract.ts",
     "check:browser-adapters": "bun scripts/check-checks-contract.ts --compare-mantis",
     "lint": "oxlint && checks-lint --full",

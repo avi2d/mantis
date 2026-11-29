@@ -21,7 +21,7 @@ export function readGitScope(directory: string, base: string | undefined): GitSc
 }
 
 export type CommandResult = {
-  readonly kind: "passed" | "skipped" | "finding" | "refused";
+  readonly kind: "skipped" | "finding" | "refused";
   readonly report: string;
 };
 

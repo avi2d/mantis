@@ -15,16 +15,14 @@ The pilot proves the package boundary before it adds browser checks.
 
 `bun run check:browser-adapters` installs the published Checks tarball and the locally packed Browser tarball in separate scratch consumers.
 The commands read the same Git history, site files, and hook script.
-The comparison prints the exit code, report stream, report, and elapsed time for each command.
-The commands need not use the same wording.
+Both commands run under the same Bun executable.
+For each fixture, the comparison prints JSON containing both exit codes, standard output, standard error, and elapsed milliseconds.
+The `differences` fields identify unequal exit codes and output streams, plus the Mantis-minus-Checks elapsed time.
+Differences do not fail the comparison.
+Setup or command-launch failures still fail the run.
+The comparison is not part of `bun run build`.
 
-| Input | Exit | Result both reports describe |
-| --- | --- | --- |
-| Docs-only Git change without a plan | 0 | No page was checked. |
-| Empty shard with all declared pages present | 0 | The shard has no work. |
-| Empty shard with a declared page missing | 1 | The report names the missing route. |
-| No browser plan and no docs-only skip | 2 | A plan is required. |
-| Hook script with no callable checks export | 2 | The hook is refused. |
+The fixtures cover docs-only changes, missing plans, empty shards with and without missing pages, and a hook with no callable checks export.
 
 Checks needs a pull request event for the docs-only skip.
 `mantis-browser` takes the base ref through `--base` and compares the merge base with `HEAD`.
@@ -45,6 +43,21 @@ With this plan, `mantis-browser --shard=2/2` reports an empty shard if the decla
 The pilot counts one route per shard to tell whether a shard is empty.
 It does not start a browser, run a build, or load hook scripts.
 If a shard has work or the plan names `hooks`, the command refuses the run.
+
+`bun run check:browser-pack` invokes the installed `mantis-browser` bin directly and checks Browser's own requirements.
+These assertions do not depend on the Checks command or comparison results.
+The pack check also verifies that unknown flags and a zero shard index are refused with usage on standard error.
+
+| Input | Exit | Browser report |
+| --- | --- | --- |
+| Docs-only Git change without a plan | 0 | Standard output explains that no page was checked. |
+| Empty shard with all declared pages present | 0 | Standard output explains that no page was checked. |
+| Empty shard with a declared page missing | 1 | Standard output names the missing route. |
+| No browser plan and no docs-only skip | 2 | Standard error names the missing plan. |
+| Plan names a hook script | 2 | Standard error names the unsupported hook. |
+
+`bun run build` runs the pack check and the independent published Checks contract check.
+It does not require the two commands to agree.
 
 ## Browser implementation
 
