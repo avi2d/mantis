@@ -20,6 +20,12 @@
     "packages/browser": {
       "name": "@avi2dg/mantis-browser",
       "version": "0.0.0",
+      "bin": {
+        "mantis-browser": "./dist/command.js",
+      },
+      "devDependencies": {
+        "@avi2dg/mantis-shared": "workspace:*",
+      },
     },
     "packages/shared": {
       "name": "@avi2dg/mantis-shared",

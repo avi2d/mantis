@@ -25,6 +25,7 @@ It checks only the published Checks package, without launching Chrome.
 | Unknown flag or zero shard index | Exit 2, standard error starts with `browser:` and includes usage. |
 | Missing plan or unknown config key | Exit 2, standard error starts with `browser:` and names the refused input. |
 | Missing build directory | Exit 2, standard error starts with `browser:` and asks for the build. |
+| Hook script with no callable checks export | Exit 2, standard error starts with `browser:` and names the refused module. |
 | Empty shard with a missing declared route | Exit 1, standard output starts with `browser:` and names the missing route. |
 | Empty shard without missing routes | Exit 0, standard output starts with `browser:` and explains that the shard holds no check. |
 

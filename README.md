@@ -1,7 +1,7 @@
 # Mantis
 
 Mantis is a Bun workspace for separately installable checks packages for TypeScript repositories.
-The Browser pilot starts with an empty package entry point.
+The Browser pilot compares a private command with the published Checks browser command.
 Nothing in the workspace is published.
 
 ## Before you begin
@@ -25,16 +25,17 @@ Run the checks from the workspace root:
 - Run `bunx checks-workflows` to check the generated workflows and local actions.
 - Run `bun run check:checks-contract` to reproduce the observations about the published Checks package.
 - Run `bun run check:browser-pack` to pack Browser and import it from a scratch consumer outside the workspace.
+- Run `bun run check:browser-adapters` to compare the installed Browser commands.
 
-`bun run build` runs both the Browser pack check and the Checks contract proof in the generated CI static job.
-The pack check installs a local tarball and does not publish or start a browser.
+The generated CI static job runs both Browser checks through `bun run build`.
+Neither check publishes a package or starts a browser.
 
 ## Where things are
 
 | Path | What it holds |
 | --- | --- |
 | `packages/browser` | The private `@avi2dg/mantis-browser` package. |
-| `packages/shared` | A private package for code used by more than one workspace package. Browser does not depend on it. |
+| `packages/shared` | Git scope and command results. Browser bundles the code it uses from this private package. |
 
 The package plan also names Core, Test, and Actions.
 None has a workspace package yet.

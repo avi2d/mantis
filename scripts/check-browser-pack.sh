@@ -12,7 +12,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
 
 archive="$scratch/browser.tgz"
-(cd "$root/packages/browser" && bun pm pack --filename "$archive")
+sh "$root/scripts/pack-browser.sh" "$archive"
 mkdir "$scratch/consumer"
 printf '%s\n' '{"name":"mantis-browser-pack-consumer","private":true}' > "$scratch/consumer/package.json"
 cat > "$scratch/consumer/import.ts" <<'TS'

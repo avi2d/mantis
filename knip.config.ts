@@ -1,3 +1,10 @@
-import { defineConfig } from "@avi2dg/checks/knip";
+import { DEFAULT_ENTRY, defineConfig } from "@avi2dg/checks/knip";
 
-export default defineConfig({ entry: ["packages/*/src/index.ts"] });
+export default defineConfig({
+  entry: [],
+  workspaces: {
+    ".": { entry: [...DEFAULT_ENTRY] },
+    "packages/browser": { entry: ["src/index.ts", "src/command.ts"] },
+    "packages/shared": { entry: ["src/index.ts"] },
+  },
+});

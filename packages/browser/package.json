@@ -6,5 +6,14 @@
   "exports": {
     ".": "./src/index.ts"
   },
-  "files": ["src/index.ts"]
+  "bin": {
+    "mantis-browser": "./dist/command.js"
+  },
+  "files": ["src/index.ts", "dist/command.js"],
+  "scripts": {
+    "prepack": "bun build src/command.ts --target=bun --outfile=dist/command.js"
+  },
+  "devDependencies": {
+    "@avi2dg/mantis-shared": "workspace:*"
+  }
 }
