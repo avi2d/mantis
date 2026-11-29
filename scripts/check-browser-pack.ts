@@ -77,7 +77,7 @@ async function checkInstalledImport(archive: string) {
   console.log(`Imported ${packageName} from its tarball in an outside-workspace consumer.`);
 }
 
-async function checkCommand() {
+async function checkPlan() {
   await mkdir(project);
   const config = join(project, "mantis.browser.json");
   const plan = { site: "site", routes: ["/"] };
@@ -95,7 +95,9 @@ async function checkCommand() {
   await Bun.write(join(project, "hooks.ts"), "export default [];\n");
   await browserCase("unsupported hook refuses instead of skipping", shard, 2, "stderr", "browser hook scripts are not supported: ./hooks.ts");
   await rm(config);
+}
 
+async function checkDocsScope() {
   await git("-c", "init.templateDir=", "init", "--quiet", "--initial-branch=main");
   await Bun.write(join(project, "README.md"), "# Fixture\n");
   await git("add", "README.md");
@@ -126,7 +128,8 @@ try {
   await packBrowser(archive, stop.signal);
   await mkdir(consumer);
   await checkInstalledImport(archive);
-  await checkCommand();
+  await checkPlan();
+  await checkDocsScope();
 } catch (error) {
   if (!stop.signal.aborted) throw error;
 } finally {
