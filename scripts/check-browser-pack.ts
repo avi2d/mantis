@@ -2,7 +2,7 @@ import { equal, ok } from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, sep } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { packBrowser } from "./pack-browser";
 
 const root = realpathSync(Bun.fileURLToPath(new URL("../", import.meta.url)));
@@ -105,6 +105,20 @@ async function checkCommand() {
   await git("add", "README.md");
   await git("commit", "--quiet", "-m", "docs: change fixture");
   await browserCase("docs-only change does not require a plan", [`--base=${base}`], 0, "stdout", "only repository documentation changed; no page was checked");
+  for (const path of ["docs/guide.MD", "Docs/guide.md", "DOCS/guide.md"]) {
+    const pathBase = await git("rev-parse", "HEAD");
+    await mkdir(dirname(join(project, path)), { recursive: true });
+    await Bun.write(join(project, path), "# Fixture\n");
+    await git("add", path);
+    await git("commit", "--quiet", "-m", "docs: add path fixture");
+    if (path.startsWith("docs/")) {
+      await browserCase("docs/ uppercase Markdown extension skips instead of requiring a plan", [`--base=${pathBase}`], 0, "stdout", "only repository documentation changed; no page was checked");
+    } else {
+      await browserCase(`${path} refuses instead of taking docs-only skip`, [`--base=${pathBase}`], 2, "stderr", "missing browser plan");
+    }
+    await git("rm", "--quiet", path);
+    await git("commit", "--quiet", "-m", "docs: remove path fixture");
+  }
 }
 
 try {

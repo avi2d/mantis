@@ -58,8 +58,7 @@ function result(kind: CommandResult["kind"], message: string): CommandResult {
 }
 
 function isDocsPath(path: string): boolean {
-  const lower = path.toLowerCase();
-  return lower.endsWith(".md") && (!lower.includes("/") || lower.startsWith("docs/"));
+  return path.toLowerCase().endsWith(".md") && (!path.includes("/") || path.startsWith("docs/"));
 }
 
 async function run(args: readonly string[], directory: string): Promise<CommandResult> {
