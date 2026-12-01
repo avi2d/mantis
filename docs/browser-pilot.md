@@ -7,7 +7,9 @@ The pilot proves the package boundary before it adds browser checks.
 
 ## Scaffold
 
-- The Browser tarball imports by package name from a clean consumer outside the workspace.
+- The Browser tarball installs in a clean consumer outside the workspace.
+- The installed dependency tree contains only Browser, with no other Mantis package or Checks.
+- The package import and bin resolve inside the installed copy.
 - The [Checks browser record](checks-browser-contract.md) can be reproduced from the published Checks tarball.
 - The workspace passes its CI checks with no change to Checks or its consumers.
 
@@ -62,8 +64,13 @@ The pack check also verifies that unknown flags and a zero shard index are refus
 | No browser plan and no docs-only skip | 2 | Standard error names the missing plan. |
 | Plan names a hook script | 2 | Standard error names the unsupported hook. |
 
-`bun run build` runs the pack check and the independent published Checks contract check.
-It does not require the two commands to agree.
+The pack check runs the present and missing route fixtures through Bash with the GitHub Actions step flags.
+The shell must preserve the raw bin exit of 0 for a present file and 1 for a missing file.
+The expected exit 1 passes the pack check.
+The Linux `static` job runs `bun run build`, which runs the pack check and the independent published Checks contract check.
+The `browser-macos` job runs the pack check on macOS.
+The CI `checks` job requires both jobs to pass when they run.
+CI does not require the Browser and Checks commands to agree.
 
 ## Browser implementation
 
