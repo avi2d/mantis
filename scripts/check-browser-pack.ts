@@ -325,6 +325,41 @@ async function checkKeyboard() {
   await browserCase("selectors suppress matching findings across routes without excluding routes", [], 0, "stdout",
     `checked routes: ${routes.map(({ path }) => JSON.stringify(path)).join(", ")}`);
 
+  const excludedTraps = [
+    {
+      path: "/keyboard-excluded-button",
+      name: "an excluded stationary button does not report later controls unreachable",
+      body: `<button id="excluded-trap" onkeydown="if (event.key === 'Tab') event.preventDefault()">Trap</button>`,
+    },
+    {
+      path: "/keyboard-excluded-editor",
+      name: "an excluded Tab-handling editor does not report later controls unreachable",
+      body: `<label>Editor<textarea id="excluded-trap" onkeydown="if (event.key === 'Tab') event.preventDefault()"></textarea></label>`,
+    },
+    {
+      path: "/keyboard-excluded-shadow",
+      name: "an excluded closed-shadow host does not report later controls unreachable",
+      body: `<keyboard-widget id="excluded-trap"></keyboard-widget>
+        <script>customElements.define("keyboard-widget", class extends HTMLElement {
+          constructor() {
+            super();
+            this.attachShadow({ mode: "closed" }).innerHTML = Array.from({ length: 12 },
+              (_, index) => "<button>Stop " + index + "</button>").join("");
+          }
+        });</script>`,
+    },
+  ];
+  for (const { path, name, body } of excludedTraps) {
+    const file = `${path.slice(1)}.html`;
+    await Bun.write(join(project, "site", file), fixturePage(`<button>Before</button>${body}<button>After</button>`));
+    await Bun.write(config, JSON.stringify({
+      site: "site", routes: [{ path, file }], keyboard: { exclude: ["#excluded-trap"] },
+    }));
+    const reported = `checked routes: ${JSON.stringify(path)}`;
+    const { stdout } = await browserCase(name, [], 0, "stdout", reported);
+    equal(stdout, `mantis-browser: ${reported}\n`);
+  }
+
   await Bun.write(config, JSON.stringify({ ...plan, keyboard: { exclude: ["["] } }));
   const { stderr } = await browserCase("invalid CSS selector refuses instead of checking without exclusions", [], 2, "stderr",
     "invalid browser plan");

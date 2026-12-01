@@ -115,17 +115,18 @@ function startKeyboardScan(selectors: readonly string[]) {
 
 type Scan = ReturnType<typeof startKeyboardScan>;
 
-function advance(scan: Scan) {
-  if (scan === null) return true;
+function advance(scan: Scan): "continue" | "complete" | "incomplete" {
+  if (scan === null) return "incomplete";
   const { active, stationary, trapped } = scan.observeFocus();
-  if (active === null) return scan.atBoundary();
-  if (active instanceof HTMLIFrameElement || active.shadowRoot?.activeElement) return false;
+  if (active === null) return scan.atBoundary() ? "complete" : "continue";
+  if (active instanceof HTMLIFrameElement || active.shadowRoot?.activeElement) return "continue";
   if (stationary) {
-    if (!trapped) return false;
-    if (!scan.excluded.has(active)) scan.findings.push({ rule: "keyboard-trap", element: scan.describe(active) });
-    return true;
+    if (!trapped) return "continue";
+    if (scan.excluded.has(active)) return "incomplete";
+    scan.findings.push({ rule: "keyboard-trap", element: scan.describe(active) });
+    return "complete";
   }
-  if (scan.visited.has(active)) return true;
+  if (scan.visited.has(active)) return "complete";
   scan.visited.add(active);
   const group = scan.radioGroup(active);
   if (group !== undefined) scan.visitedRadioGroups.add(group);
@@ -134,7 +135,7 @@ function advance(scan: Scan) {
   if (before !== undefined && !scan.focusMarks(active).some((mark, index) => mark !== "" && mark !== before[index])) {
     scan.findings.push({ rule: "keyboard-no-focus-indicator", element: scan.describe(active) });
   }
-  return false;
+  return "continue";
 }
 
 function finish(scan: Scan, completed: boolean) {
@@ -164,8 +165,9 @@ export async function checkKeyboard(page: Page, selectors: readonly string[]): P
     let completed = false;
     for (let tab = 0; tab < tabBudget; tab++) {
       await page.keyboard.press("Tab");
-      if (await scan.evaluate(advance)) {
-        completed = true;
+      const outcome = await scan.evaluate(advance);
+      if (outcome !== "continue") {
+        completed = outcome === "complete";
         break;
       }
     }
