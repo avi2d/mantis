@@ -27,16 +27,19 @@ The fixtures cover docs-only changes, missing plans, empty shards with and witho
 Checks needs a pull request event for the docs-only skip.
 `mantis-browser` takes the base ref through `--base` and compares the merge base with `HEAD`.
 The skip applies when the diff is nonempty and every changed file is Markdown at the root or under `docs/`.
+The `.md` extension is case-insensitive, but the `docs/` directory name is case-sensitive.
 If Git cannot read the diff or reports more than one merge base, Browser reads the plan instead of skipping.
 
 ## Browser command
 
 `mantis-browser` runs from the consumer's repository root after the consumer installs the Browser tarball.
 It reads `mantis.browser.json` unless the Git scope allows a skip.
-This example declares one built route at `dist/index.html`:
+Each entry in `routes` pairs a URL `path` with its built `file`, relative to `site`.
+The command checks the declared file without inferring a file from the URL or looking up the route on a host.
+This example pairs `/` with `dist/landing.html`:
 
 ```json
-{ "site": "dist", "routes": ["/"] }
+{ "site": "dist", "routes": [{ "path": "/", "file": "landing.html" }] }
 ```
 
 With this plan, `mantis-browser --shard=2/2` reports an empty shard if the declared page exists.
@@ -51,8 +54,11 @@ The pack check also verifies that unknown flags and a zero shard index are refus
 | Input | Exit | Browser report |
 | --- | --- | --- |
 | Docs-only Git change without a plan | 0 | Standard output explains that no page was checked. |
+| Valid plan without hooks or a docs-only skip and no `--shard` | 2 | Standard error: `mantis-browser: this pilot does not run browser checks` |
 | Empty shard with all declared pages present | 0 | Standard output explains that no page was checked. |
-| Empty shard with a declared page missing | 1 | Standard output names the missing route. |
+| Empty shard with a declared file missing | 1 | Standard output names the route and the declared file. |
+| Empty shard with a declared file the command cannot access | 2 | Standard error names the route and the declared file. |
+| Route entry that is not a `path` and `file` object, or whose file is empty, absolute, or leaves `site` through `..` | 2 | Standard error: `mantis-browser: invalid browser plan: mantis.browser.json` |
 | No browser plan and no docs-only skip | 2 | Standard error names the missing plan. |
 | Plan names a hook script | 2 | Standard error names the unsupported hook. |
 

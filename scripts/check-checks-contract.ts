@@ -216,9 +216,9 @@ try {
   await mkdir(join(project, "site"));
   await Bun.write(join(project, "site/index.html"), "<!doctype html><html lang=en><title>Fixture</title><body>Fixture</body></html>");
   const shard = ["--shard=2/2"];
-  const mantisPlan = { site: plan.site, routes: plan.routes.map(({ path }) => path) };
+  const mantisPlan = { site: plan.site, routes: [{ path: "/", file: "index.html" }] };
   await writePlan({ ...plan, routes: [{ path: "/missing/", locale: "en" }] });
-  await Bun.write(mantisConfig, JSON.stringify({ ...mantisPlan, routes: ["/missing/"] }));
+  await Bun.write(mantisConfig, JSON.stringify({ ...mantisPlan, routes: [{ path: "/missing/", file: "missing/index.html" }] }));
   await compareBrowser("empty shard fails instead of hiding a missing route", shard,
     { exit: 1, stream: "stdout", text: "route /missing/ serves no page" });
   await writePlan(plan);
