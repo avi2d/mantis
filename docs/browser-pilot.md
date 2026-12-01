@@ -70,7 +70,7 @@ It does not check focus cues on a different element or confirm what is visible i
 
 | Rule | Finding |
 | --- | --- |
-| `keyboard-unreachable` | Tab did not reach a visible, enabled link, button, form control, or element with a nonnegative `tabindex` during the scan. One Tab stop counts for a native radio group or a composite widget with inactive `tabindex="-1"` items. |
+| `keyboard-unreachable` | Tab did not reach a visible, enabled link, button, form control, `details` summary, or element with a nonnegative `tabindex` during the scan. One Tab stop counts for a native radio group or a composite widget with inactive `tabindex="-1"` items. |
 | `keyboard-no-focus-indicator` | None of the styles checked shows a change that marks focus. |
 | `keyboard-trap` | Ten consecutive Tab presses left focus on the same element. |
 
@@ -123,10 +123,13 @@ The check verifies that npm leaves the browser cache absent and that only `manti
 It runs the installed bin on a clean page and a page with an unnamed button.
 A hook checks that the stylesheet loads and that no Tab press has reached the page.
 The hook also reports a heading finding.
-The keyboard fixtures include native date and time segments, closed-shadow controls, animated element and pseudo-element focus rings, many reachable links, roving composite widgets, an unreachable nested widget, an unreachable button, a button without a focus indicator, and a Tab trap.
+The keyboard fixtures cover native date and time segments, closed-shadow controls, and animated element and pseudo-element focus rings.
+They also cover many reachable links and roving composite widgets.
+The failing fixtures hold an unreachable nested widget, an unreachable button, a button without a focus indicator, and a Tab trap.
 They also check that Tab stops inside frames and open shadow roots do not hide later focus findings.
 The check asserts the exit codes, output streams, and reported routes.
-It logs the cold install and check times, including the difference in command time with the keyboard check on and off for each keyboard fixture.
+It logs the cold install and check times.
+For each keyboard fixture, it also logs the command time difference with the keyboard check on and off.
 These assertions do not depend on Checks or the adapter comparison.
 
 The Linux `static` job runs the pack check through `bun run build`.
