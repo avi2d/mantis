@@ -273,11 +273,7 @@ async function checkContrast() {
   await browserCase("selectors suppress matching contrast findings without excluding routes", [], 0, "stdout",
     `checked routes: ${routes.map(({ path }) => JSON.stringify(path)).join(", ")}`);
 
-  await Bun.write(config, JSON.stringify({
-    site: "site",
-    routes: [{ path: "/contrast-focus", file: "contrast-focus.html" }],
-    keyboard: false,
-  }));
+  await Bun.write(config, JSON.stringify({ site: "site", routes: [{ path: "/contrast-focus", file: "contrast-focus.html" }], keyboard: false }));
   await browserCase("contrast without the keyboard walk does not report focused text", [], 0, "stdout",
     'checked routes: "/contrast-focus"');
 

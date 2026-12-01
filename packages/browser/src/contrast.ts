@@ -1,5 +1,5 @@
 import { inflateSync } from "node:zlib";
-import type { ElementHandle, Page } from "playwright-core";
+import type { ElementHandle, Frame, Page } from "playwright-core";
 
 export type ContrastFinding = {
   readonly rule: "contrast" | "contrast-undecided";
@@ -276,12 +276,12 @@ async function resolveTarget(page: Page, target: readonly string[]): Promise<Ele
   if (handle === null) return null;
   for (const part of target.slice(1)) {
     if (await handle.evaluate((node) => node instanceof HTMLIFrameElement).catch(() => false)) {
-      const frame = await handle.contentFrame().catch(() => null);
-      const next = frame === null ? null : await frame.locator(part).first().elementHandle({ timeout: 2000 }).catch(() => null);
+      const frame: Frame | null = await handle.contentFrame().catch(() => null);
+      const next: ElementHandle | null = frame === null ? null : await frame.locator(part).first().elementHandle({ timeout: 2000 }).catch(() => null);
       await handle.dispose();
       handle = next;
     } else {
-      const next = await handle.$(part).catch(() => null);
+      const next: ElementHandle | null = await handle.$(part).catch(() => null);
       await handle.dispose();
       handle = next;
     }
@@ -297,11 +297,7 @@ export async function checkIncompleteContrast(
 ): Promise<readonly ContrastFinding[]> {
   const findings: ContrastFinding[] = [];
   for (const target of targets) {
-    if (target.length === 0) {
-      findings.push({ rule: "contrast-undecided", target, message: "contrast could not be decided from the rendered page" });
-      continue;
-    }
-    const handle = await resolveTarget(page, target);
+    const handle = target.length === 0 ? null : await resolveTarget(page, target);
     if (handle === null) {
       findings.push({ rule: "contrast-undecided", target, message: "contrast could not be decided from the rendered page" });
       continue;
@@ -320,6 +316,55 @@ export async function checkIncompleteContrast(
   return findings;
 }
 
+async function matchesExclusions(handle: ElementHandle, exclusions: readonly string[]): Promise<boolean> {
+  return handle.evaluate((node, candidates) => node instanceof Element && candidates.some((selector) => node.matches(selector)), exclusions);
+}
+
+async function collectBearerHandles(element: ElementHandle<Element>): Promise<ElementHandle<Element>[]> {
+  const bearers = await element.evaluateHandle((root) => {
+    const ownText = (candidate: Element) => Array.from(candidate.childNodes)
+      .some((node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "");
+    const nested = root instanceof Element ? Array.from(root.querySelectorAll("*")) : [];
+    return (root instanceof Element && ownText(root) ? [root] : []).concat(nested.filter(ownText));
+  });
+  try {
+    const count = await bearers.evaluate((roots) => roots.length);
+    const handles: ElementHandle<Element>[] = [];
+    for (let index = 0; index < count; index += 1) {
+      const candidate = await bearers.evaluateHandle((roots, position): Element | null => roots.at(position) ?? null, index);
+      const bearer = candidate.asElement();
+      if (bearer === null) await candidate.dispose(); else handles.push(bearer);
+    }
+    return handles;
+  } finally {
+    await bearers.dispose();
+  }
+}
+
+async function measureBearer(page: Page, bearer: ElementHandle<Element>, exclusions: readonly string[], measured: Set<string>,
+  resting: ReadonlySet<string> | undefined, findings: ContrastFinding[]): Promise<void> {
+  if (await matchesExclusions(bearer, exclusions)) return;
+  const descriptor = await bearer.evaluate((node) => {
+    const describe = (target: Element): string => {
+      if (target.id !== "") return "#" + CSS.escape(target.id);
+      const parent = target.parentElement;
+      if (parent === null) return target.localName;
+      const siblings = Array.from(parent.children).filter((child) => child.localName === target.localName);
+      return describe(parent) + " > " + target.localName + ":nth-of-type(" + (siblings.indexOf(target) + 1) + ")";
+    };
+    return node instanceof Element ? describe(node) : null;
+  });
+  if (descriptor === null || measured.has(descriptor)) return;
+  measured.add(descriptor);
+  if (resting?.has(JSON.stringify([descriptor]))) return;
+  const decision = await decideElement(page, bearer);
+  if (decision.kind === "fail") {
+    findings.push({ rule: "contrast", target: [descriptor], message: formatDecision(decision.ratio, decision.threshold) });
+  } else if (decision.kind === "undecided") {
+    findings.push({ rule: "contrast-undecided", target: [descriptor], message: "contrast could not be decided from the rendered page" });
+  }
+}
+
 export function createFocusedContrast(page: Page, exclusions: readonly string[], resting?: ReadonlySet<string>): {
   readonly visit: (descriptor: string | null) => Promise<void>;
   readonly findings: ContrastFinding[];
@@ -334,45 +379,11 @@ export function createFocusedContrast(page: Page, exclusions: readonly string[],
       try {
         const element = active.asElement();
         if (element === null) return;
-        if (await element.evaluate((node, candidates) => node instanceof Element && candidates.some((selector) => node.matches(selector)), exclusions)) return;
-        const bearers = await element.evaluateHandle((root) => {
-          const ownText = (candidate: Element) => Array.from(candidate.childNodes)
-            .some((node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "");
-          const nested = root instanceof Element ? Array.from(root.querySelectorAll("*")) : [];
-          return (root instanceof Element && ownText(root) ? [root] : []).concat(nested.filter(ownText));
-        });
-        const handles: ElementHandle[] = [];
-        try {
-          for (const property of (await bearers.getProperties()).values()) {
-            const bearer = property.asElement();
-            if (bearer !== null) handles.push(bearer as ElementHandle);
-            else await property.dispose();
-          }
-        } finally {
-          await bearers.dispose();
-        }
+        if (await matchesExclusions(element, exclusions)) return;
+        const handles = await collectBearerHandles(element);
         for (const bearer of handles) {
           try {
-            if (await bearer.evaluate((node, candidates) => node instanceof Element && candidates.some((selector) => node.matches(selector)), exclusions)) continue;
-            const bearerDescriptor = await bearer.evaluate((node) => {
-              const describe = (target: Element): string => {
-                if (target.id !== "") return "#" + CSS.escape(target.id);
-                const parent = target.parentElement;
-                if (parent === null) return target.localName;
-                const siblings = Array.from(parent.children).filter((child) => child.localName === target.localName);
-                return describe(parent) + " > " + target.localName + ":nth-of-type(" + (siblings.indexOf(target) + 1) + ")";
-              };
-              return node instanceof Element ? describe(node) : null;
-            });
-            if (bearerDescriptor === null || measured.has(bearerDescriptor)) continue;
-            measured.add(bearerDescriptor);
-            if (resting?.has(JSON.stringify([bearerDescriptor]))) continue;
-            const decision = await decideElement(page, bearer);
-            if (decision.kind === "fail") {
-              findings.push({ rule: "contrast", target: [bearerDescriptor], message: formatDecision(decision.ratio, decision.threshold) });
-            } else if (decision.kind === "undecided") {
-              findings.push({ rule: "contrast-undecided", target: [bearerDescriptor], message: "contrast could not be decided from the rendered page" });
-            }
+            await measureBearer(page, bearer, exclusions, measured, resting, findings);
           } finally {
             await bearer.dispose();
           }

@@ -75,13 +75,13 @@ async function checkPage(
   let focused: ReturnType<typeof createFocusedContrast> | undefined;
   if (contrastExclusions !== undefined) {
     if (!await validateContrastSelectors(page, contrastExclusions)) return { kind: "invalid-plan" } as const;
-    const candidates = incomplete.flatMap(({ id, nodes }) =>
-      id === "color-contrast" ? nodes.map(({ target }) => target as unknown as readonly unknown[]) : []);
+    const candidates: (readonly (string | readonly string[])[])[] = incomplete.flatMap(({ id, nodes }) =>
+      id === "color-contrast" ? nodes.map(({ target }) => target) : []);
     const plain = candidates.filter((target): target is readonly string[] => target.every((part) => typeof part === "string"));
     const decided = await checkIncompleteContrast(page, plain, contrastExclusions);
     findings.push(...decided.map(({ rule, target, message }) => formatFinding(route, rule, JSON.stringify(target), message)));
-    for (const target of candidates.filter((target) => !target.every((part) => typeof part === "string"))) {
-      findings.push(formatFinding(route, "contrast-undecided", JSON.stringify(target), "contrast could not be decided from the rendered page"));
+    for (const shadow of candidates.filter((candidate) => !candidate.every((part) => typeof part === "string"))) {
+      findings.push(formatFinding(route, "contrast-undecided", JSON.stringify(shadow), "contrast could not be decided from the rendered page"));
     }
     focused = createFocusedContrast(page, contrastExclusions, new Set([
       ...violations.flatMap(({ id, nodes }) =>
