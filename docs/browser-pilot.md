@@ -100,15 +100,15 @@ It compares the median background color with the computed text color through the
 Normal text fails below 4.5 to 1.
 Large text fails below 3 to 1.
 Large means 24 pixels or larger, or bold text at 18.66 pixels or larger.
-A case the screenshot cannot decide is reported as undecided.
+A case the check cannot decide is reported as undecided.
 Undecided exits 1 like any other finding.
 The check also measures text in the focused state of each element the keyboard check reaches.
-It uses the same Tab walk instead of a second one, and it runs only when the keyboard check runs.
+The focused measurement uses the same Tab walk instead of a second one, and it runs only when the keyboard check runs.
 
 | Rule | Finding |
 | --- | --- |
 | `contrast` | Rendered text contrast sits below its threshold, and the report names the ratio and the threshold, as in `contrast 3.54:1 below 4.50:1`. |
-| `contrast-undecided` | The rendered page yielded no background sample to decide the text. |
+| `contrast-undecided` | The check could not decide the text from the rendered page. |
 
 If `contrast` is absent, the check runs on every selected route.
 Set `"contrast": false` to turn off only the contrast check.
@@ -162,7 +162,7 @@ They also check that Tab stops inside frames and open shadow roots do not hide l
 The check asserts the exit codes, output streams, and reported routes.
 It logs the cold install and check times.
 For each keyboard fixture, it also logs the command time difference with the keyboard check on and off.
-The contrast fixtures cover a clean page, low contrast text over a background image, low contrast text over a gradient, and low contrast text in the focused state.
+The contrast fixtures cover a clean page, low contrast text over a background image, low contrast text over a gradient, low contrast text in the focused state, and text the check reports as undecided.
 They also cover a passing page with high contrast text over an image and a gradient.
 For each contrast fixture, the check logs the command time difference with the contrast check on and off.
 These assertions do not depend on Checks or the adapter comparison.
