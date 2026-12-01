@@ -250,6 +250,10 @@ async function checkMotion() {
   await browserCase("selectors suppress matching motion findings without excluding routes", [], 0, "stdout",
     `checked routes: ${routes.map(({ path }) => JSON.stringify(path)).join(", ")}`);
 
+  await Bun.write(config, JSON.stringify({ site: "site", routes: [{ path: "/motion-focus", file: "motion-focus.html" }], keyboard: false }));
+  await browserCase("motion without the keyboard walk does not sample focus transitions", [], 0, "stdout",
+    'checked routes: "/motion-focus"');
+
   const shard = ["--shard=2/2"];
   const single = { site: "site", routes: routes.slice(0, 1) };
   for (const motion of [true, "on", null, { extra: true }, { exclude: "#target" }, { exclude: [3] }, { exclude: [" "] }]) {
