@@ -11,6 +11,12 @@ export const keyboardStyles = `
   #pseudo-ring { position: relative; }
   #pseudo-ring:focus-visible { outline: none; }
   #pseudo-ring:focus-visible::after { content: ""; position: absolute; inset: -4px; outline: 3px solid navy; }
+  .animated-pseudo { position: relative; outline: none; }
+  .animated-pseudo::before, .animated-pseudo::after { position: absolute; inset: -4px; }
+  .fade-before::before, .fade-after::after { content: ""; box-shadow: 0 0 0 3px navy; opacity: 0; transition: opacity 150ms; }
+  .fade-before:focus-visible::before, .fade-after:focus-visible::after { opacity: 1; }
+  .outline-before::before, .outline-after::after { content: ""; outline: 3px solid transparent; transition: outline-color 150ms; }
+  .outline-before:focus-visible::before, .outline-after:focus-visible::after { outline-color: navy; }
   #no-ring:focus::after { content: ""; outline: 3px solid navy; display: none; }
 `;
 
@@ -36,6 +42,36 @@ export const keyboardFixtures = [
     name: "a rendered focus ring on ::after is not reported missing",
     body: '<button id="pseudo-ring">After ring</button>',
     expected: { exit: 0 },
+  },
+  {
+    path: "/keyboard-pseudo-transitions",
+    name: "fading and color-transitioned pseudo rings are not reported missing after focus or blur",
+    body: `<button class="animated-pseudo fade-after" autofocus>After fade</button>
+      <button class="animated-pseudo fade-before">Before fade</button>
+      <button class="animated-pseudo outline-before">Before outline</button>
+      <button class="animated-pseudo outline-after">After outline</button>`,
+    expected: { exit: 0 },
+  },
+  {
+    path: "/keyboard-open-shadow-budget",
+    name: "open shadow stops do not hide a later missing focus indicator",
+    body: Array.from({ length: 40 }, () => "<keyboard-widget></keyboard-widget>").join("")
+      + `<button id="no-ring">No ring after shadow stops</button>
+      <script>customElements.define("keyboard-widget", class extends HTMLElement {
+        constructor() {
+          super();
+          this.attachShadow({ mode: "open" }).innerHTML = "<button>Internal stop</button>";
+        }
+      });</script>`,
+    expected: { exit: 1, rule: "keyboard-no-focus-indicator", element: "#no-ring" },
+  },
+  {
+    path: "/keyboard-frame-budget",
+    name: "iframe stops do not hide a later missing focus indicator",
+    body: `<iframe title="Nested controls" srcdoc='<!doctype html><html lang="en"><title>Nested controls</title>
+      <main aria-label="Nested controls"><h1>Nested controls</h1>${Array.from({ length: 40 }, (_, index) => `<button>Stop ${index}</button>`).join("")}</main></html>'></iframe>
+      <button id="no-ring">No ring after iframe stops</button>`,
+    expected: { exit: 1, rule: "keyboard-no-focus-indicator", element: "#no-ring" },
   },
   {
     path: "/keyboard-native-segments",
@@ -67,7 +103,7 @@ export const keyboardFixtures = [
   },
   {
     path: "/keyboard-many-links",
-    name: "more than 250 reachable links are not reported unreachable",
+    name: "a page with many reachable links is not reported unreachable",
     body: Array.from({ length: 260 }, (_, index) => `<a href="#" id="link-${index}">Link ${index}</a>`).join(" "),
     expected: { exit: 0 },
   },

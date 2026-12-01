@@ -39,8 +39,9 @@ function buildFocusMarks() {
   }
 
   function focusMarks(element: Element) {
-    for (const animation of element.getAnimations()) {
-      const end = animation.effect?.getComputedTiming().endTime;
+    for (const animation of element.getAnimations({ subtree: true })) {
+      if (!(animation.effect instanceof KeyframeEffect) || animation.effect.target !== element) continue;
+      const end = animation.effect.getComputedTiming().endTime;
       if (typeof end === "number" && Number.isFinite(end) && animation.playbackRate !== 0) animation.finish();
     }
     const css = getComputedStyle(element);
@@ -141,11 +142,11 @@ function startKeyboardScan({ selectors, focusMarks }: {
 
 type Scan = ReturnType<typeof startKeyboardScan>;
 
-function advance(scan: Scan): "continue" | "complete" | "incomplete" {
+function advance(scan: Scan): "continue" | "nested" | "complete" | "incomplete" {
   if (scan === null) return "incomplete";
   const { active, stationary, trapped } = scan.observeFocus();
   if (active === null) return scan.atBoundary() ? "complete" : "continue";
-  if (active instanceof HTMLIFrameElement || active.shadowRoot?.activeElement) return "continue";
+  if (active instanceof HTMLIFrameElement || active.shadowRoot?.activeElement) return "nested";
   if (stationary) {
     if (!trapped) return "continue";
     if (scan.excluded.has(active)) return "incomplete";
@@ -197,9 +198,16 @@ async function scanKeyboard(page: Page, scan: JSHandle<Scan>): Promise<KeyboardR
     const tabBudget = await scan.evaluate((state) => state?.tabBudget);
     if (tabBudget === undefined) return { kind: "invalid-selector" };
     let completed = false;
-    for (let tab = 0; tab < tabBudget; tab++) {
+    let nestedTabs = 0;
+    const maxNestedTabs = 1000;
+    for (let tab = 0; tab < tabBudget && nestedTabs < maxNestedTabs;) {
       await page.keyboard.press("Tab");
       const outcome = await scan.evaluate(advance);
+      if (outcome === "nested") {
+        nestedTabs++;
+        continue;
+      }
+      tab++;
       if (outcome !== "continue") {
         completed = outcome === "complete";
         break;

@@ -60,6 +60,7 @@ An empty shard checks that the declared files exist, but does not start Chromium
 After axe-core and any repository hook, the keyboard check presses Tab on the same page.
 The check stops when focus wraps, stays on one element for ten consecutive presses, or reaches the Tab budget.
 The check sets the Tab budget from the number of candidate controls, with room for native controls with internal Tab stops.
+Tab presses inside frames and open shadow roots use a separate budget of 1,000 presses.
 If the budget runs out, the check does not report unvisited controls as unreachable.
 It checks the main document, not the contents of frames or shadow roots.
 After finishing finite animations, the check compares computed styles with and without focus.
@@ -122,7 +123,8 @@ The check verifies that npm leaves the browser cache absent and that only `manti
 It runs the installed bin on a clean page and a page with an unnamed button.
 A hook checks that the stylesheet loads and that no Tab press has reached the page.
 The hook also reports a heading finding.
-The keyboard fixtures include native date and time segments, closed-shadow controls, animated focus rings, more than 250 links, roving composite widgets, an unreachable nested widget, an unreachable button, a button without a focus indicator, and a Tab trap.
+The keyboard fixtures include native date and time segments, closed-shadow controls, animated element and pseudo-element focus rings, many reachable links, roving composite widgets, an unreachable nested widget, an unreachable button, a button without a focus indicator, and a Tab trap.
+They also check that Tab stops inside frames and open shadow roots do not hide later focus findings.
 The check asserts the exit codes, output streams, and reported routes.
 It logs the cold install and check times, including the difference in command time with the keyboard check on and off for each keyboard fixture.
 These assertions do not depend on Checks or the adapter comparison.
