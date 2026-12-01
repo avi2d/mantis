@@ -32,13 +32,14 @@ function readArgs(args: readonly string[]) {
   }
 }
 
-type KeyboardPlan = false | { readonly exclude?: readonly string[] };
+type TogglePlan = false | { readonly exclude?: readonly string[] };
 
 type Plan = {
   readonly site: string;
   readonly routes: readonly Route[];
   readonly hooks?: string;
-  readonly keyboard?: KeyboardPlan;
+  readonly keyboard?: TogglePlan;
+  readonly contrast?: TogglePlan;
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -69,7 +70,7 @@ function isRouteEntry(value: unknown): value is Route {
     && isRoutePath(value.path) && isSiteFile(value.file);
 }
 
-function isKeyboardPlan(value: unknown): value is KeyboardPlan {
+function isTogglePlan(value: unknown): value is TogglePlan {
   if (value === false) return true;
   if (!isObject(value) || Object.keys(value).some((key) => key !== "exclude")) return false;
   const { exclude } = value;
@@ -79,13 +80,14 @@ function isKeyboardPlan(value: unknown): value is KeyboardPlan {
 
 function isPlan(value: unknown): value is Plan {
   if (!isObject(value)) return false;
-  const { site, routes, hooks, keyboard } = value;
-  return Object.keys(value).every((key) => key === "site" || key === "routes" || key === "hooks" || key === "keyboard")
+  const { site, routes, hooks, keyboard, contrast } = value;
+  return Object.keys(value).every((key) => key === "site" || key === "routes" || key === "hooks" || key === "keyboard" || key === "contrast")
     && typeof site === "string" && site.length > 0 && !site.includes("\0")
     && Array.isArray(routes) && routes.length > 0 && routes.every(isRouteEntry)
     && new Set(routes.map(({ path }) => routePathname(path))).size === routes.length
     && (hooks === undefined || (typeof hooks === "string" && hooks.length > 0 && !hooks.includes("\0")))
-    && (keyboard === undefined || isKeyboardPlan(keyboard));
+    && (keyboard === undefined || isTogglePlan(keyboard))
+    && (contrast === undefined || isTogglePlan(contrast));
 }
 
 function result(kind: CommandResult["kind"], message: string): CommandResult {
@@ -98,9 +100,9 @@ function isDocsPath(path: string): boolean {
 
 type CheckResult = CommandResult | { readonly kind: "passed"; readonly report: string };
 
-function keyboardExclusions(keyboard: KeyboardPlan | undefined): readonly string[] | undefined {
-  if (keyboard === false) return undefined;
-  return keyboard?.exclude ?? [];
+function checkExclusions(toggle: TogglePlan | undefined): readonly string[] | undefined {
+  if (toggle === false) return undefined;
+  return toggle?.exclude ?? [];
 }
 
 async function run(args: readonly string[], directory: string): Promise<CheckResult> {
@@ -136,7 +138,8 @@ async function run(args: readonly string[], directory: string): Promise<CheckRes
     const { checkRoutes } = await import("./check");
     const outcome = await checkRoutes(site.site, routes, directory, {
       hookScript: plan.hooks,
-      keyboardExclusions: keyboardExclusions(plan.keyboard),
+      keyboardExclusions: checkExclusions(plan.keyboard),
+      contrastExclusions: checkExclusions(plan.contrast),
     });
     if (outcome.kind === "invalid-plan") return result("refused", INVALID_PLAN);
     const { findings } = outcome;

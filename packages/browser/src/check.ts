@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
 import { chromium, type Browser, type Page } from "playwright-core";
 import type { Checks, HookFinding } from "./hooks";
+import { checkIncompleteContrast, createFocusedContrast, validateContrastSelectors } from "./contrast";
 import { checkKeyboard } from "./keyboard";
 import { serveSite, type BuiltSite, type Route } from "./site";
 
@@ -56,20 +57,43 @@ async function checkHook(page: Page, route: Route, checks: UncheckedHook) {
 }
 
 async function checkPage(
-  page: Page, url: URL, route: Route, checks: UncheckedHook | undefined, keyboardExclusions: readonly string[] | undefined,
+  page: Page,
+  url: URL,
+  route: Route,
+  checks: UncheckedHook | undefined,
+  keyboardExclusions: readonly string[] | undefined,
+  contrastExclusions: readonly string[] | undefined,
 ): Promise<Findings> {
   const response = await page.goto(new URL(route.path, url).href);
   if (!response?.ok()) {
     throw new Error(`cannot open route ${JSON.stringify(route.path)} (HTTP ${response?.status() ?? "no response"})`);
   }
-  const { violations } = await new AxeBuilder({ page }).analyze();
+  const { violations, incomplete } = await new AxeBuilder({ page }).analyze();
   const findings = violations.flatMap(({ id, help, nodes }) =>
     nodes.map(({ target }) => formatFinding(route, id, JSON.stringify(target), help)));
   if (checks !== undefined) findings.push(...await checkHook(page, route, checks));
+  let focused: ReturnType<typeof createFocusedContrast> | undefined;
+  if (contrastExclusions !== undefined) {
+    if (!await validateContrastSelectors(page, contrastExclusions)) return { kind: "invalid-plan" } as const;
+    const candidates: (readonly (string | readonly string[])[])[] = incomplete.flatMap(({ id, nodes }) =>
+      id === "color-contrast" ? nodes.map(({ target }) => target) : []);
+    const plain = candidates.filter((target): target is readonly string[] => target.every((part) => typeof part === "string"));
+    const decided = await checkIncompleteContrast(page, plain, contrastExclusions);
+    findings.push(...decided.map(({ rule, target, message }) => formatFinding(route, rule, JSON.stringify(target), message)));
+    for (const shadow of candidates.filter((candidate) => !candidate.every((part) => typeof part === "string"))) {
+      findings.push(formatFinding(route, "contrast-undecided", JSON.stringify(shadow), "contrast could not be decided from the rendered page"));
+    }
+    focused = createFocusedContrast(page, contrastExclusions, new Set([
+      ...violations.flatMap(({ id, nodes }) =>
+        id === "color-contrast" ? nodes.map(({ target }) => JSON.stringify(target)) : []),
+      ...decided.map(({ target }) => JSON.stringify(target)),
+    ]));
+  }
   if (keyboardExclusions !== undefined) {
-    const keyboard = await checkKeyboard(page, keyboardExclusions);
+    const keyboard = await checkKeyboard(page, keyboardExclusions, focused?.visit);
     if (keyboard.kind === "invalid-selector") return { kind: "invalid-plan" } as const;
     findings.push(...keyboard.findings.map(({ rule, element }) => formatFinding(route, rule, JSON.stringify(element))));
+    findings.push(...(focused?.findings ?? []).map(({ rule, target, message }) => formatFinding(route, rule, JSON.stringify(target), message)));
   }
   return { kind: "checked", findings } as const;
 }
@@ -83,11 +107,16 @@ async function launchBrowser() {
 }
 
 async function checkRoute(
-  browser: Browser, url: URL, route: Route, checks: UncheckedHook | undefined, keyboardExclusions: readonly string[] | undefined,
+  browser: Browser,
+  url: URL,
+  route: Route,
+  checks: UncheckedHook | undefined,
+  keyboardExclusions: readonly string[] | undefined,
+  contrastExclusions: readonly string[] | undefined,
 ): Promise<Findings> {
   const context = await browser.newContext();
   try {
-    return await checkPage(await context.newPage(), url, route, checks, keyboardExclusions);
+    return await checkPage(await context.newPage(), url, route, checks, keyboardExclusions, contrastExclusions);
   } catch (error) {
     throw new Error(`could not check route ${JSON.stringify(route.path)}: ${errorMessage(error)}`, { cause: error });
   } finally {
@@ -99,9 +128,10 @@ export async function checkRoutes(
   site: BuiltSite,
   routes: readonly Route[],
   directory: string,
-  { hookScript, keyboardExclusions }: {
+  { hookScript, keyboardExclusions, contrastExclusions }: {
     readonly hookScript: string | undefined;
     readonly keyboardExclusions: readonly string[] | undefined;
+    readonly contrastExclusions: readonly string[] | undefined;
   },
 ): Promise<Findings> {
   const checks = hookScript === undefined ? undefined : await loadHook(directory, hookScript);
@@ -111,7 +141,7 @@ export async function checkRoutes(
     try {
       const findings: string[] = [];
       for (const route of routes) {
-        const outcome = await checkRoute(browser, server.url, route, checks, keyboardExclusions);
+        const outcome = await checkRoute(browser, server.url, route, checks, keyboardExclusions, contrastExclusions);
         if (outcome.kind === "invalid-plan") return outcome;
         findings.push(...outcome.findings);
       }

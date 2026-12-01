@@ -184,16 +184,18 @@ function finish(scan: Scan, completed: boolean) {
 type KeyboardResult = { readonly kind: "checked"; readonly findings: readonly HookFinding[] }
   | { readonly kind: "invalid-selector" };
 
-export async function checkKeyboard(page: Page, selectors: readonly string[]): Promise<KeyboardResult> {
+export type FocusVisitor = (descriptor: string | null) => Promise<void>;
+
+export async function checkKeyboard(page: Page, selectors: readonly string[], visitor?: FocusVisitor): Promise<KeyboardResult> {
   const focusMarks = await page.evaluateHandle(buildFocusMarks);
   try {
-    return await scanKeyboard(page, await page.evaluateHandle(startKeyboardScan, { selectors, focusMarks }));
+    return await scanKeyboard(page, await page.evaluateHandle(startKeyboardScan, { selectors, focusMarks }), visitor);
   } finally {
     await focusMarks.dispose();
   }
 }
 
-async function scanKeyboard(page: Page, scan: JSHandle<Scan>): Promise<KeyboardResult> {
+async function scanKeyboard(page: Page, scan: JSHandle<Scan>, visitor?: FocusVisitor): Promise<KeyboardResult> {
   try {
     const tabBudget = await scan.evaluate((state) => state?.tabBudget);
     if (tabBudget === undefined) return { kind: "invalid-selector" };
@@ -203,6 +205,15 @@ async function scanKeyboard(page: Page, scan: JSHandle<Scan>): Promise<KeyboardR
     for (let tab = 0; tab < tabBudget && nestedTabs < maxNestedTabs;) {
       await page.keyboard.press("Tab");
       const outcome = await scan.evaluate(advance);
+      if (outcome === "continue" || outcome === "complete") {
+        const descriptor = await scan.evaluate((state) => {
+          const active = document.activeElement;
+          if (state === null || !(active instanceof Element)) return null;
+          if ((active === document.body || active === document.documentElement) && !active.matches(":focus")) return null;
+          return state.describe(active);
+        });
+        await visitor?.(descriptor);
+      }
       if (outcome === "nested") {
         nestedTabs++;
         continue;
