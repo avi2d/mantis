@@ -10,6 +10,12 @@ import { validateSelectors } from "./selectors";
 import { serveSite, type BuiltSite, type Route } from "./site";
 
 type UncheckedHook = (...args: Parameters<Checks>) => unknown;
+type Exclusions = {
+  readonly keyboardExclusions: readonly string[] | undefined;
+  readonly contrastExclusions: readonly string[] | undefined;
+  readonly motionExclusions: readonly string[] | undefined;
+};
+type PageOptions = Exclusions & { readonly checks: UncheckedHook | undefined };
 type Findings = { readonly kind: "checked"; readonly findings: readonly string[] }
   | { readonly kind: "invalid-plan" };
 
@@ -62,10 +68,7 @@ async function checkPage(
   page: Page,
   url: URL,
   route: Route,
-  checks: UncheckedHook | undefined,
-  keyboardExclusions: readonly string[] | undefined,
-  contrastExclusions: readonly string[] | undefined,
-  motionExclusions: readonly string[] | undefined,
+  { checks, keyboardExclusions, contrastExclusions, motionExclusions }: PageOptions,
 ): Promise<Findings> {
   const response = await page.goto(new URL(route.path, url).href);
   if (!response?.ok()) {
@@ -131,14 +134,11 @@ async function checkRoute(
   browser: Browser,
   url: URL,
   route: Route,
-  checks: UncheckedHook | undefined,
-  keyboardExclusions: readonly string[] | undefined,
-  contrastExclusions: readonly string[] | undefined,
-  motionExclusions: readonly string[] | undefined,
+  options: PageOptions,
 ): Promise<Findings> {
   const context = await browser.newContext({ reducedMotion: "reduce" });
   try {
-    return await checkPage(await context.newPage(), url, route, checks, keyboardExclusions, contrastExclusions, motionExclusions);
+    return await checkPage(await context.newPage(), url, route, options);
   } catch (error) {
     throw new Error(`could not check route ${JSON.stringify(route.path)}: ${errorMessage(error)}`, { cause: error });
   } finally {
@@ -150,12 +150,7 @@ export async function checkRoutes(
   site: BuiltSite,
   routes: readonly Route[],
   directory: string,
-  { hookScript, keyboardExclusions, contrastExclusions, motionExclusions }: {
-    readonly hookScript: string | undefined;
-    readonly keyboardExclusions: readonly string[] | undefined;
-    readonly contrastExclusions: readonly string[] | undefined;
-    readonly motionExclusions: readonly string[] | undefined;
-  },
+  { hookScript, ...exclusions }: Exclusions & { readonly hookScript: string | undefined },
 ): Promise<Findings> {
   const checks = hookScript === undefined ? undefined : await loadHook(directory, hookScript);
   const server = serveSite(site);
@@ -164,7 +159,7 @@ export async function checkRoutes(
     try {
       const findings: string[] = [];
       for (const route of routes) {
-        const outcome = await checkRoute(browser, server.url, route, checks, keyboardExclusions, contrastExclusions, motionExclusions);
+        const outcome = await checkRoute(browser, server.url, route, { checks, ...exclusions });
         if (outcome.kind === "invalid-plan") return outcome;
         findings.push(...outcome.findings);
       }

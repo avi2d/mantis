@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { checkRoutes } from "../packages/browser/src/check";
-import { motionFixtures } from "./browser-motion-fixtures";
+import { checkRoutes } from "../../../packages/browser/src/check";
+import { motionFixtures } from "../../../scripts/browser-motion-fixtures";
 
 setDefaultTimeout(30_000);
 

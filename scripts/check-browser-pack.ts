@@ -1,82 +1,12 @@
 import { deepStrictEqual, equal, ok, rejects } from "node:assert/strict";
 import { realpathSync } from "node:fs";
-import { access, chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { access, chmod, mkdir, rm } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import { contrastFixtures, contrastStyles } from "./browser-contrast-fixtures";
 import { excludedTraps, keyboardFixtures, keyboardStyles } from "./browser-keyboard-fixtures";
 import { motionFixtures } from "./browser-motion-fixtures";
+import { bin, browserCase, browsers, command, consumer, fixturePage, git, project, run, scratch, stop } from "./browser-pack-harness";
 import { packBrowser } from "./pack-browser";
-
-const root = realpathSync(Bun.fileURLToPath(new URL("../", import.meta.url)));
-const temp = realpathSync(tmpdir());
-if (temp === root || temp.startsWith(root + sep)) {
-  console.error("Browser pack check needs a TMPDIR outside the workspace.");
-  process.exit(1);
-}
-
-const scratch = await mkdtemp(join(temp, "mantis-browser-"));
-const consumer = join(scratch, "consumer");
-const project = join(consumer, "project");
-const bin = join(consumer, "node_modules/.bin/mantis-browser");
-const browsers = join(scratch, "browsers");
-const env = {
-  ...process.env,
-  GIT_CONFIG_GLOBAL: "/dev/null",
-  GIT_CONFIG_NOSYSTEM: "1",
-  PLAYWRIGHT_BROWSERS_PATH: browsers,
-};
-const stop = new AbortController();
-
-function interrupt(code: number) {
-  if (stop.signal.aborted) return;
-  process.exitCode = code;
-  stop.abort();
-}
-
-process.on("SIGHUP", () => interrupt(129));
-process.on("SIGINT", () => interrupt(130));
-process.on("SIGTERM", () => interrupt(143));
-
-async function run(args: readonly string[], cwd: string) {
-  stop.signal.throwIfAborted();
-  const started = performance.now();
-  const child = Bun.spawn([...args], { cwd, env, signal: stop.signal, stdout: "pipe", stderr: "pipe" });
-  const [exit, stdout, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ]);
-  return { exit, stdout, stderr, elapsed: Math.round(performance.now() - started) };
-}
-
-async function command(args: readonly string[], cwd: string) {
-  const { exit, stdout, stderr } = await run(args, cwd);
-  equal(exit, 0, `${args[0]} ${args[1]}\n${stdout}\n${stderr}`);
-  return stdout.trim();
-}
-
-async function browserCase(
-  name: string, args: readonly string[], exit: 0 | 1 | 2, stream: "stdout" | "stderr", expected: string | readonly string[],
-) {
-  const result = await run([bin, "check", ...args], project);
-  equal(result.exit, exit, `${name}\n${result.stdout}\n${result.stderr}`);
-  const report = result[stream];
-  ok(report.startsWith("mantis-browser:"), `${name}: missing command prefix\n${report}`);
-  for (const line of typeof expected === "string" ? [expected] : expected) {
-    ok(report.includes(line), `${name}: missing ${JSON.stringify(line)}\n${report}`);
-  }
-  equal(result[stream === "stdout" ? "stderr" : "stdout"], "", `${name}: unexpected output stream`);
-  console.log(`PASS packed Mantis: ${name} (exit ${result.exit}, ${stream}, ${result.elapsed} ms)\n${report.trimEnd()}`);
-  return result;
-}
-
-function git(...args: string[]) {
-  return command([
-    "git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
-    "-c", "user.name=Pack fixture", "-c", "user.email=pack@example.invalid", ...args,
-  ], project);
-}
 
 async function checkStandaloneInstall(archive: string) {
   await Bun.write(join(consumer, "package.json"), JSON.stringify({ name: "mantis-browser-pack-consumer", private: true }));
@@ -142,23 +72,11 @@ async function checkPlan() {
     );
     equal(stderr, "mantis-browser: invalid browser plan: mantis.browser.json\n");
   }
-  for (const motion of [true, "on", null, { extra: true }, { exclude: "#target" }, { exclude: [3] }, { exclude: [" "] }]) {
-    await Bun.write(config, JSON.stringify({ ...plan, motion }));
-    const { stderr } = await browserCase(
-      `malformed motion plan ${JSON.stringify(motion)} refuses instead of skipping an empty shard`,
-      shard, 2, "stderr", "invalid browser plan",
-    );
-    equal(stderr, "mantis-browser: invalid browser plan: mantis.browser.json\n");
-  }
   await checkUnreadableFile(config, plan.site, shard);
   await Bun.write(config, JSON.stringify({ ...plan, hooks: "./hooks.ts" }));
   await Bun.write(join(project, "hooks.ts"), "export default [];\n");
   await browserCase("hook without a named checks function refuses instead of skipping", [], 2, "stderr", "expected a named checks function");
   await rm(config);
-}
-
-function fixturePage(body: string) {
-  return `<!doctype html><html lang="en"><head><title>Fixture</title><link rel="stylesheet" href="/style.css"></head><body><main><h1>Fixture</h1>${body}</main></body></html>`;
 }
 
 async function checkChromium() {
@@ -332,6 +250,16 @@ async function checkMotion() {
   await browserCase("selectors suppress matching motion findings without excluding routes", [], 0, "stdout",
     `checked routes: ${routes.map(({ path }) => JSON.stringify(path)).join(", ")}`);
 
+  const shard = ["--shard=2/2"];
+  const single = { site: "site", routes: routes.slice(0, 1) };
+  for (const motion of [true, "on", null, { extra: true }, { exclude: "#target" }, { exclude: [3] }, { exclude: [" "] }]) {
+    await Bun.write(config, JSON.stringify({ ...single, motion }));
+    const { stderr } = await browserCase(
+      `malformed motion plan ${JSON.stringify(motion)} refuses instead of skipping an empty shard`,
+      shard, 2, "stderr", "invalid browser plan",
+    );
+    equal(stderr, "mantis-browser: invalid browser plan: mantis.browser.json\n");
+  }
   await Bun.write(config, JSON.stringify({ ...plan, motion: { exclude: ["["] } }));
   const { stderr } = await browserCase("invalid motion selector refuses instead of checking without exclusions", [], 2, "stderr",
     "invalid browser plan");
