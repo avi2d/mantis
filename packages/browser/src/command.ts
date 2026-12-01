@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
-import { statSync } from "node:fs";
-import { isAbsolute, join, normalize, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, normalize, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { printCommandResult, readGitScope, type CommandResult } from "@avi2dg/mantis-shared";
+import { readSite, routePathname, type Route } from "./site";
 
 const PLAN = "mantis.browser.json";
-const USAGE = "usage: mantis-browser [--base=<git-ref>] [--shard=<index>/<count>]";
+const USAGE = "usage: mantis-browser install | mantis-browser check [--base=<git-ref>] [--shard=<index>/<count>]";
 
 type Shard = { readonly index: number; readonly count: number };
 
@@ -31,8 +31,6 @@ function readArgs(args: readonly string[]) {
   }
 }
 
-type Route = { readonly path: string; readonly file: string };
-
 type Plan = {
   readonly site: string;
   readonly routes: readonly Route[];
@@ -44,8 +42,16 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 function isRoutePath(value: unknown): value is string {
-  return typeof value === "string" && /^\/(?:[^/?#\\\0]+\/)*[^/?#\\\0]*$/.test(value)
-    && value.split("/").every((segment) => segment !== "." && segment !== "..");
+  if (typeof value !== "string" || !/^\/(?:[^/?#\\\0]+\/)*[^/?#\\\0]*$/.test(value)) return false;
+  if (value.includes("\t") || value.includes("\n") || value.includes("\r") || value.endsWith(" ")) return false;
+  try {
+    return value.split("/").every((segment) => {
+      const decoded = decodeURIComponent(segment);
+      return decoded !== "." && decoded !== "..";
+    });
+  } catch {
+    return false;
+  }
 }
 
 function isSiteFile(value: unknown): value is string {
@@ -65,7 +71,8 @@ function isPlan(value: unknown): value is Plan {
   return Object.keys(value).every((key) => key === "site" || key === "routes" || key === "hooks")
     && typeof site === "string" && site.length > 0 && !site.includes("\0")
     && Array.isArray(routes) && routes.length > 0 && routes.every(isRouteEntry)
-    && (hooks === undefined || (typeof hooks === "string" && hooks.length > 0));
+    && new Set(routes.map(({ path }) => routePathname(path))).size === routes.length
+    && (hooks === undefined || (typeof hooks === "string" && hooks.length > 0 && !hooks.includes("\0")));
 }
 
 function result(kind: CommandResult["kind"], message: string): CommandResult {
@@ -76,7 +83,9 @@ function isDocsPath(path: string): boolean {
   return path.toLowerCase().endsWith(".md") && (!path.includes("/") || path.startsWith("docs/"));
 }
 
-async function run(args: readonly string[], directory: string): Promise<CommandResult> {
+type CheckResult = CommandResult | { readonly kind: "passed"; readonly report: string };
+
+async function run(args: readonly string[], directory: string): Promise<CheckResult> {
   const options = readArgs(args);
   if (options === undefined) return result("refused", USAGE);
   const scope = readGitScope(directory, options.base);
@@ -93,40 +102,51 @@ async function run(args: readonly string[], directory: string): Promise<CommandR
     return result("refused", `cannot read ${PLAN} as JSON`);
   }
   if (!isPlan(plan)) return result("refused", `invalid browser plan: ${PLAN}`);
-  if (plan.hooks !== undefined) return result("refused", `browser hook scripts are not supported: ${plan.hooks}`);
 
-  const site = resolve(directory, plan.site);
-  const shard = options.shard;
-  if (shard === undefined || shard.index <= plan.routes.length) {
-    return result("refused", "this pilot does not run browser checks");
-  }
-
-  return checkEmptyShard(site, plan.routes, shard);
-}
-
-function checkEmptyShard(site: string, routes: readonly Route[], shard: Shard): CommandResult {
   try {
-    if (!statSync(site, { throwIfNoEntry: false })?.isDirectory()) {
-      return result("refused", "build the site before checking an empty shard");
-    }
-  } catch {
-    return result("refused", "cannot read the built site");
-  }
+    const site = await readSite(resolve(directory, plan.site), plan.routes);
+    if (site.kind === "missing") return result("finding", `routes without pages: ${site.entries.join(", ")}`);
 
-  const missing: string[] = [];
-  for (const route of routes) {
-    const entry = `${JSON.stringify(route.path)} (file ${JSON.stringify(route.file)})`;
-    try {
-      if (statSync(join(site, route.file), { throwIfNoEntry: false })?.isFile()) continue;
-    } catch (error) {
-      if (!isObject(error) || (error.code !== "ENOENT" && error.code !== "ENOTDIR")) {
-        return result("refused", `cannot read the built file for route ${entry}`);
-      }
+    const shard = options.shard;
+    const routes = shard === undefined
+      ? plan.routes
+      : plan.routes.filter((_, index) => index % shard.count === shard.index - 1);
+    if (shard !== undefined && routes.length === 0) {
+      return result("skipped", `shard ${shard.index} of ${shard.count} has no route; no page was checked`);
     }
-    missing.push(entry);
+
+    const { checkRoutes } = await import("./check");
+    const findings = await checkRoutes(site.site, routes, directory, plan.hooks);
+    if (findings.length > 0) return result("finding", findings.join("\n"));
+    const checked = routes.map(({ path }) => JSON.stringify(path)).join(", ");
+    return { kind: "passed", report: `mantis-browser: checked routes: ${checked}` };
+  } catch (error) {
+    return result("refused", error instanceof Error ? error.message : String(error));
   }
-  if (missing.length > 0) return result("finding", `routes without pages: ${missing.join(", ")}`);
-  return result("skipped", `shard ${shard.index} of ${shard.count} has no route; no page was checked`);
 }
 
-if (import.meta.main) process.exitCode = printCommandResult(await run(process.argv.slice(2), process.cwd()));
+async function install() {
+  const cli = join(dirname(Bun.fileURLToPath(import.meta.resolve("playwright-core/package.json"))), "cli.js");
+  const child = Bun.spawn([process.execPath, cli, "install", "chromium", "--only-shell"], {
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  return await child.exited === 0 ? 0 : 2;
+}
+
+async function main(args: readonly string[]) {
+  const [command, ...flags] = args;
+  if (command === "install" && flags.length === 0) {
+    try {
+      return await install();
+    } catch (error) {
+      return printCommandResult(result("refused", `cannot install Chromium: ${error instanceof Error ? error.message : String(error)}`));
+    }
+  }
+  const outcome = command === "check" ? await run(flags, process.cwd()) : result("refused", USAGE);
+  if (outcome.kind !== "passed") return printCommandResult(outcome);
+  console.log(outcome.report);
+  return 0;
+}
+
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2));

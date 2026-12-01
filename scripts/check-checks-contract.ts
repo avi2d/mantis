@@ -89,7 +89,7 @@ async function compareBrowser(name: string, args: readonly string[], expected: E
     return;
   }
   const checks = await run([process.execPath, browser, ...args], project, options.checksEnv);
-  const mantisResult = await run([process.execPath, mantis, ...(options.mantisArgs ?? args)]);
+  const mantisResult = await run([process.execPath, mantis, "check", ...(options.mantisArgs ?? args)]);
   console.log(JSON.stringify({
     fixture: name,
     runtime: process.execPath,
@@ -229,7 +229,7 @@ try {
   await Bun.write(join(project, hooks), "export default [];\n");
   await writePlan({ ...plan, hooks });
   await Bun.write(mantisConfig, JSON.stringify({ ...mantisPlan, hooks }));
-  await compareBrowser("unsupported hook is refused instead of silently skipped", shard,
+  await compareBrowser("empty shard with a hook that exports no checks", shard,
     { exit: 2, stream: "stderr", text: "exports no checks a runner can call" });
 
   if (!compareMantis) {

@@ -4,14 +4,19 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./hooks": "./src/hooks.ts"
   },
   "bin": {
     "mantis-browser": "./dist/command.js"
   },
-  "files": ["src/index.ts", "dist/command.js"],
+  "files": ["src/index.ts", "src/hooks.ts", "dist/command.js"],
   "scripts": {
-    "prepack": "bun build src/command.ts --target=bun --outfile=dist/command.js"
+    "prepack": "bun build src/command.ts --target=bun --external playwright-core --external @axe-core/playwright --outfile=dist/command.js"
+  },
+  "dependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "playwright-core": "1.65.1"
   },
   "devDependencies": {
     "@avi2dg/mantis-shared": "workspace:*"

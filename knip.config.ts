@@ -4,7 +4,7 @@ export default defineConfig({
   entry: [],
   workspaces: {
     ".": { entry: [...DEFAULT_ENTRY] },
-    "packages/browser": { entry: ["src/index.ts", "src/command.ts"] },
+    "packages/browser": { entry: ["src/index.ts", "src/command.ts", "src/hooks.ts"] },
     "packages/shared": { entry: ["src/index.ts"] },
   },
 });

@@ -1,7 +1,7 @@
 # Mantis
 
 Mantis is a Bun workspace for separately installable checks packages for TypeScript repositories.
-The Browser pilot compares a private command with the published Checks browser command.
+Browser runs axe-core and optional repository hooks in headless Chromium against declared routes in a built site.
 Nothing in the workspace is published.
 
 ## Before you begin
@@ -24,8 +24,17 @@ Run the checks from the workspace root:
 - Run `bun run test` for the Checks test runner.
 - Run `bunx checks-workflows` to check the generated workflows and local actions.
 - Run `bun run check:checks-contract` to reproduce the observations about the published Checks package.
-- Run `bun run check:browser-pack` to import packed Browser and check its installed command against the pilot requirements.
+- Run `bun run check:browser-pack` to install the Browser tarball with npm, download Chromium, and check the installed command against the pilot fixtures.
 - Run `bun run check:browser-adapters` to print a report-only comparison of the installed Browser commands.
+
+## Check a built site with Browser
+
+1. Install the Browser tarball with `npm install <tarball>`.
+1. Run `bunx mantis-browser install` to download headless Chromium.
+1. Build your site and declare its built files in `mantis.browser.json`.
+1. Run `bunx mantis-browser check` from your repository root.
+
+See the [Browser plan and exit codes](docs/browser-pilot.md#browser-command) for route mapping, hooks, and flags.
 
 ## Where things are
 

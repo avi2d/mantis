@@ -1,4 +1,4 @@
-import { equal, ok } from "node:assert/strict";
+import { deepStrictEqual, equal, ok, rejects } from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { access, chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,7 +16,13 @@ const scratch = await mkdtemp(join(temp, "mantis-browser-"));
 const consumer = join(scratch, "consumer");
 const project = join(consumer, "project");
 const bin = join(consumer, "node_modules/.bin/mantis-browser");
-const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+const browsers = join(scratch, "browsers");
+const env = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  PLAYWRIGHT_BROWSERS_PATH: browsers,
+};
 const stop = new AbortController();
 
 function interrupt(code: number) {
@@ -31,13 +37,14 @@ process.on("SIGTERM", () => interrupt(143));
 
 async function run(args: readonly string[], cwd: string) {
   stop.signal.throwIfAborted();
+  const started = performance.now();
   const child = Bun.spawn([...args], { cwd, env, signal: stop.signal, stdout: "pipe", stderr: "pipe" });
   const [exit, stdout, stderr] = await Promise.all([
     child.exited,
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
   ]);
-  return { exit, stdout, stderr };
+  return { exit, stdout, stderr, elapsed: Math.round(performance.now() - started) };
 }
 
 async function command(args: readonly string[], cwd: string) {
@@ -46,14 +53,18 @@ async function command(args: readonly string[], cwd: string) {
   return stdout.trim();
 }
 
-async function browserCase(name: string, args: readonly string[], exit: 0 | 1 | 2, stream: "stdout" | "stderr", expected: string) {
-  const result = await run([bin, ...args], project);
+async function browserCase(
+  name: string, args: readonly string[], exit: 0 | 1 | 2, stream: "stdout" | "stderr", expected: string | readonly string[],
+) {
+  const result = await run([bin, "check", ...args], project);
   equal(result.exit, exit, `${name}\n${result.stdout}\n${result.stderr}`);
   const report = result[stream];
   ok(report.startsWith("mantis-browser:"), `${name}: missing command prefix\n${report}`);
-  ok(report.includes(expected), `${name}: missing ${JSON.stringify(expected)}\n${report}`);
+  for (const line of typeof expected === "string" ? [expected] : expected) {
+    ok(report.includes(line), `${name}: missing ${JSON.stringify(line)}\n${report}`);
+  }
   equal(result[stream === "stdout" ? "stderr" : "stdout"], "", `${name}: unexpected output stream`);
-  console.log(`PASS packed Mantis: ${name} (exit ${result.exit}, ${stream})\n${report.trimEnd()}`);
+  console.log(`PASS packed Mantis: ${name} (exit ${result.exit}, ${stream}, ${result.elapsed} ms)\n${report.trimEnd()}`);
 }
 
 function git(...args: string[]) {
@@ -65,22 +76,30 @@ function git(...args: string[]) {
 
 async function checkStandaloneInstall(archive: string) {
   await Bun.write(join(consumer, "package.json"), JSON.stringify({ name: "mantis-browser-pack-consumer", private: true }));
-  await command([process.execPath, "add", "--ignore-scripts", archive], consumer);
-  const packageName = "@avi2dg/mantis-browser";
-  const tree = await command([process.execPath, "pm", "ls", "--all"], consumer);
-  const [, ...packages] = tree.split("\n");
-  equal(packages.join("\n"), `└── ${packageName}@${archive}`, "Installed dependency tree contains more than the Browser tarball");
-  console.log(tree);
+  const npm = await run(["npm", "install", "--no-audit", "--no-fund", archive], consumer);
+  equal(npm.exit, 0, `npm install\n${npm.stdout}\n${npm.stderr}`);
+  await rejects(access(browsers), { code: "ENOENT" }, "npm install downloaded a browser");
+  console.log(`PASS npm install without a browser download (${npm.elapsed} ms)`);
 
-  const installed = join(realpathSync(consumer), "node_modules", packageName);
+  const packageName = "@avi2dg/mantis-browser";
+  const modules = join(realpathSync(consumer), "node_modules");
+  const installed = join(modules, packageName);
+  const direct = await command(["npm", "ls", "--depth=0", "--parseable"], consumer);
+  deepStrictEqual(direct.split("\n").slice(1), [installed], "The consumer must install only the Browser tarball");
+  const tree = await command(["npm", "ls", "--all", "--parseable"], consumer);
+  const packages = tree.split("\n").slice(1).map((path) => path.slice(modules.length + 1));
+  deepStrictEqual(packages.sort(), [packageName, "@axe-core/playwright", "axe-core", "playwright-core"].sort());
+
   ok(realpathSync(bin).startsWith(installed + sep), "Browser bin resolves outside the consumer's installed package");
-  const specifier = JSON.stringify(packageName);
-  const resolved = "resolved-entry.txt";
-  await Bun.write(join(consumer, "import.ts"), `import ${specifier};\nawait Bun.write(${JSON.stringify(resolved)}, import.meta.resolve(${specifier}));\n`);
-  await command([process.execPath, "--no-install", "import.ts"], consumer);
-  const entry = realpathSync(Bun.fileURLToPath(new URL(await Bun.file(join(consumer, resolved)).text())));
-  ok(entry.startsWith(installed + sep), "Browser import resolves outside the consumer's installed package");
-  console.log(`Browser bin and import resolve to ${packageName} in the scratch consumer.`);
+  for (const name of [packageName, `${packageName}/hooks`]) {
+    const specifier = JSON.stringify(name);
+    const resolved = await command([
+      process.execPath, "--no-install", "-e", `await import(${specifier}); console.log(import.meta.resolve(${specifier}));`,
+    ], consumer);
+    const entry = realpathSync(Bun.fileURLToPath(new URL(resolved)));
+    ok(entry.startsWith(installed + sep), `${name} resolves outside the consumer's installed package`);
+  }
+  console.log("PASS bin, root import, and hooks import resolve inside the installed tarball");
 }
 
 async function checkPlan() {
@@ -96,7 +115,6 @@ async function checkPlan() {
   await Bun.write(join(project, "site/about/index.html"), "<!doctype html><title>About</title>");
   await Bun.write(config, JSON.stringify(plan));
   await browserCase("root uses landing.html instead of inferring index.html", shard, 0, "stdout", "no page was checked");
-  await browserCase("omitting --shard refuses instead of selecting a shard", [], 2, "stderr", "mantis-browser: this pilot does not run browser checks");
   await Bun.write(config, JSON.stringify({ ...plan, routes: [{ path: "/about", file: "about/index.html" }] }));
   await browserCase("/about uses its file instead of treating the route as a file", shard, 0, "stdout", "no page was checked");
   await Bun.write(config, JSON.stringify({ ...plan, routes: [{ path: "/about/", file: "about/index.html" }] }));
@@ -115,7 +133,53 @@ async function checkPlan() {
   await checkUnreadableFile(config, plan.site, shard);
   await Bun.write(config, JSON.stringify({ ...plan, hooks: "./hooks.ts" }));
   await Bun.write(join(project, "hooks.ts"), "export default [];\n");
-  await browserCase("unsupported hook refuses instead of skipping", shard, 2, "stderr", "browser hook scripts are not supported: ./hooks.ts");
+  await browserCase("hook without a named checks function refuses instead of skipping", [], 2, "stderr", "expected a named checks function");
+  await rm(config);
+}
+
+async function checkChromium() {
+  const config = join(project, "mantis.browser.json");
+  const plan = {
+    site: "site",
+    routes: [{ path: "/clean", file: "clean.html" }, { path: "/broken/", file: "unnamed-button.html" }],
+  };
+  const page = (body: string) =>
+    `<!doctype html><html lang="en"><head><title>Fixture</title><link rel="stylesheet" href="/style.css"></head><body><main><h1>Fixture</h1>${body}</main></body></html>`;
+  await Bun.write(join(project, "site/style.css"), "main { color: navy; }");
+  await Bun.write(join(project, "site/clean.html"), page(""));
+  await Bun.write(join(project, "site/unnamed-button.html"), page('<button id="nameless"></button>'));
+  await Bun.write(config, JSON.stringify(plan));
+
+  const cleanShard = ["--shard=1/2"];
+  await browserCase("missing Chromium refuses instead of downloading during check", cleanShard, 2, "stderr", "cannot start Chromium");
+  await rejects(access(browsers), { code: "ENOENT" }, "check downloaded a browser");
+  const install = await run([bin, "install"], project);
+  equal(install.exit, 0, `${install.stdout}\n${install.stderr}`);
+  await access(browsers);
+  console.log(`PASS cold Chromium install (${install.elapsed} ms)`);
+
+  await browserCase("cold first check: clean shard ignores the second route", cleanShard, 0, "stdout", 'checked routes: "/clean"');
+  const violation = 'route "/broken/", rule "button-name", element ["#nameless"]';
+  await browserCase("second shard reports the unnamed button instead of passing", ["--shard=2/2"], 1, "stdout", violation);
+
+  await Bun.write(join(project, "hooks.ts"), `
+import type { Checks } from "@avi2dg/mantis-browser/hooks";
+
+export const checks: Checks = async (page) => {
+  if (new URL(page.url()).pathname === "/broken/") {
+    await page.locator("#nameless").evaluate((button) => button.remove());
+    return [];
+  }
+  const color = await page.locator("main").evaluate((main) => getComputedStyle(main).color);
+  if (color !== "rgb(0, 0, 128)") throw new Error("Static stylesheet did not load");
+  return [{ rule: "fixture-heading", element: "h1", message: "Fixture hook finding" }];
+};
+`);
+  await Bun.write(config, JSON.stringify({ ...plan, hooks: "./hooks.ts" }));
+  await browserCase("unsharded check runs the hook after axe without dropping either finding", [], 1, "stdout", [
+    'route "/clean", rule "fixture-heading", element "h1"',
+    violation,
+  ]);
   await rm(config);
 }
 
@@ -214,6 +278,7 @@ try {
   await checkStandaloneInstall(archive);
   await checkPlan();
   await checkDocsScope();
+  await checkChromium();
 } catch (error) {
   if (!stop.signal.aborted) throw error;
 } finally {

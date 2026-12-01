@@ -3,13 +3,14 @@ kind: reference
 ---
 # Browser pilot acceptance criteria
 
-The pilot proves the package boundary before it adds browser checks.
+The Browser pilot checks built sites with the installed Browser tarball.
 
 ## Scaffold
 
 - The Browser tarball installs in a clean consumer outside the workspace.
-- The installed dependency tree contains only Browser, with no other Mantis package or Checks.
-- The package import and bin resolve inside the installed copy.
+- Browser is the only direct dependency in the pack consumer.
+- Browser's dependency tree includes Playwright and axe-core, with no other Mantis package or Checks.
+- The bin, root import, and `/hooks` import resolve inside the installed copy.
 - The [Checks browser record](checks-browser-contract.md) can be reproduced from the published Checks tarball.
 - The workspace passes its CI checks with no change to Checks or its consumers.
 
@@ -27,52 +28,70 @@ The comparison is not part of `bun run build`.
 The fixtures cover docs-only changes, missing plans, empty shards with and without missing pages, and a hook with no callable checks export.
 
 Checks needs a pull request event for the docs-only skip.
-`mantis-browser` takes the base ref through `--base` and compares the merge base with `HEAD`.
+`mantis-browser check` takes the base ref through `--base` and compares the merge base with `HEAD`.
 The skip applies when the diff is nonempty and every changed file is Markdown at the root or under `docs/`.
 The `.md` extension is case-insensitive, but the `docs/` directory name is case-sensitive.
 If Git cannot read the diff or reports more than one merge base, Browser reads the plan instead of skipping.
 
 ## Browser command
 
-`mantis-browser` runs from the consumer's repository root after the consumer installs the Browser tarball.
+`mantis-browser install` downloads the Chromium headless shell through Playwright.
+Installing the tarball with npm does not download a browser.
+The host must have the system libraries Chromium needs.
+
+`mantis-browser check` runs from the consumer's repository root.
 It reads `mantis.browser.json` unless the Git scope allows a skip.
-Each entry in `routes` pairs a URL `path` with its built `file`, relative to `site`.
-The command checks the declared file without inferring a file from the URL or looking up the route on a host.
+Each entry in `routes` pairs a distinct URL `path` with its built HTML `file`, relative to `site`.
+The command serves the declared file at that path without inferring a file from the URL or contacting a deployment.
+It serves assets from `site` on the same loopback server and does not build the site.
 This example pairs `/` with `dist/landing.html`:
 
 ```json
 { "site": "dist", "routes": [{ "path": "/", "file": "landing.html" }] }
 ```
 
-With this plan, `mantis-browser --shard=2/2` reports an empty shard if the declared page exists.
-The pilot counts one route per shard to tell whether a shard is empty.
-It does not start a browser, run a build, or load hook scripts.
-If a shard has work or the plan names `hooks`, the command refuses the run.
+The command checks all routes unless `--shard` selects a subset.
+Shards take turns receiving routes in plan order.
+For example, with two shards, `--shard=2/2` checks the second, fourth, and sixth routes.
+An empty shard checks that the declared files exist, but does not start Chromium or load hooks.
 
-`bun run check:browser-pack` invokes the installed `mantis-browser` bin directly and checks Browser's own requirements.
-These assertions do not depend on the Checks command or comparison results.
-The pack check also verifies that unknown flags and a zero shard index are refused with usage on standard error.
+### Hooks
 
-| Input | Exit | Browser report |
+The optional `hooks` field names a script relative to the repository root.
+On each selected route, Chromium loads the page and runs axe-core before calling the script's named `checks` function.
+The function receives a Playwright page and returns an array of findings, or an empty array if its checks pass.
+
+```ts
+import type { Checks } from "@avi2dg/mantis-browser/hooks";
+
+export const checks: Checks = async (page) =>
+  (await page.locator("main h1").count()) === 1
+    ? []
+    : [{ rule: "one-main-heading", element: "main h1" }];
+```
+
+### Exit codes
+
+| Result | Exit | Report |
 | --- | --- | --- |
-| Docs-only Git change without a plan | 0 | Standard output explains that no page was checked. |
-| Valid plan without hooks or a docs-only skip and no `--shard` | 2 | Standard error: `mantis-browser: this pilot does not run browser checks` |
-| Empty shard with all declared pages present | 0 | Standard output explains that no page was checked. |
-| Empty shard with a declared file missing | 1 | Standard output names the route and the declared file. |
-| Empty shard with a declared file the command cannot access | 2 | Standard error names the route and the declared file. |
-| Route entry that is not a `path` and `file` object, or whose file is empty, absolute, or leaves `site` through `..` | 2 | Standard error: `mantis-browser: invalid browser plan: mantis.browser.json` |
-| No browser plan and no docs-only skip | 2 | Standard error names the missing plan. |
-| Plan names a hook script | 2 | Standard error names the unsupported hook. |
+| Clean run | 0 | Standard output names the routes checked. |
+| Docs-only skip or empty shard | 0 | Standard output says that no page was checked. |
+| Axe violation or hook finding | 1 | Standard output names the route, rule, and element. A thrown hook reports rule `hook` and element `document`. |
+| Missing declared file | 1 | Standard output names the route and the declared file. |
+| Setup or config error | 2 | Standard error names the problem. Examples include missing Chromium, an invalid plan, and a hook without a named `checks` function. |
 
-The pack check runs the installed bin directly on the present and missing declared file fixtures and logs each raw exit.
-It asserts exit 0 for a present file and exit 1 for a missing file.
-This shows that the bin returns a failing exit a required CI step would surface.
-No consumer CI job was observed failing on that exit.
-The expected exit 1 passes the pack check.
-The Linux `static` job runs `bun run build`, which runs the pack check and the independent published Checks contract check.
-The `browser-macos` job runs the pack check on macOS.
+### Packed proof
+
+`bun run check:browser-pack` installs the tarball with npm in a clean consumer outside the workspace.
+The check verifies that npm leaves the browser cache absent and that only `mantis-browser install` fills it.
+It runs the installed bin on a clean page and a page with an unnamed button.
+A hook checks that the stylesheet loads and reports a heading finding.
+The check asserts the raw exits, output streams, and reported routes, and logs the cold install and check times.
+These assertions do not depend on Checks or the adapter comparison.
+
+The Linux `static` job runs the pack check through `bun run build`.
+The `browser-macos` job runs the same pack check on macOS.
 The CI `checks` job requires both jobs to pass when they run.
-CI does not require the Browser and Checks commands to agree.
 
 ## Browser implementation
 
