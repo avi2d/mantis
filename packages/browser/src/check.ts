@@ -72,21 +72,22 @@ async function checkPage(
   const findings = violations.flatMap(({ id, help, nodes }) =>
     nodes.map(({ target }) => formatFinding(route, id, JSON.stringify(target), help)));
   if (checks !== undefined) findings.push(...await checkHook(page, route, checks));
-  const focused = contrastExclusions === undefined ? undefined : createFocusedContrast(page, contrastExclusions);
+  let focused: ReturnType<typeof createFocusedContrast> | undefined;
   if (contrastExclusions !== undefined) {
     if (!await validateContrastSelectors(page, contrastExclusions)) return { kind: "invalid-plan" } as const;
-    const selectors = (target: readonly unknown[]) => target.filter((part): part is string => typeof part === "string");
-    const reported = new Set(violations.flatMap(({ id, nodes }) =>
-      id === "color-contrast" ? nodes.map(({ target }) => JSON.stringify(selectors(target))) : []));
-    const pending = new Map(incomplete.flatMap(({ id, nodes }) =>
-      id === "color-contrast"
-        ? nodes.flatMap(({ target }) => {
-          const plain = selectors(target);
-          return plain.length === 0 ? [] as const : [[JSON.stringify(plain), plain] as const];
-        })
-        : []));
-    const decided = await checkIncompleteContrast(page, [...pending.values()].filter((target) => !reported.has(JSON.stringify(target))), contrastExclusions);
+    const candidates = incomplete.flatMap(({ id, nodes }) =>
+      id === "color-contrast" ? nodes.map(({ target }) => target as unknown as readonly unknown[]) : []);
+    const plain = candidates.filter((target): target is readonly string[] => target.every((part) => typeof part === "string"));
+    const decided = await checkIncompleteContrast(page, plain, contrastExclusions);
     findings.push(...decided.map(({ rule, target, message }) => formatFinding(route, rule, JSON.stringify(target), message)));
+    for (const target of candidates.filter((target) => !target.every((part) => typeof part === "string"))) {
+      findings.push(formatFinding(route, "contrast-undecided", JSON.stringify(target), "contrast could not be decided from the rendered page"));
+    }
+    focused = createFocusedContrast(page, contrastExclusions, new Set([
+      ...violations.flatMap(({ id, nodes }) =>
+        id === "color-contrast" ? nodes.map(({ target }) => JSON.stringify(target)) : []),
+      ...decided.map(({ target }) => JSON.stringify(target)),
+    ]));
   }
   if (keyboardExclusions !== undefined) {
     const keyboard = await checkKeyboard(page, keyboardExclusions, focused?.visit);

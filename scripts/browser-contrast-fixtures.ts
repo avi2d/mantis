@@ -6,20 +6,26 @@ export const contrastFixtures = [
   {
     path: "/contrast-clean",
     name: "clean page passes with normal and large text",
-    body: '<p>Readable text.</p><p style="font-size: 24px; color: #767676">Large readable text.</p><button>Start</button>',
+    body: '<p>Readable text.</p><p style="font-size: 24px; color: #949494; background-color: #fff; background-image: url(' + contrastWhiteImage + ')">Large readable text.</p><button>Start</button>',
     expected: { exit: 0 },
   },
   {
     path: "/contrast-image",
     name: "low-contrast text over a background image fails",
     body: '<p id="contrast-image-low" style="color: #888; background-color: #fff; background-image: url(' + contrastWhiteImage + ')">Low over image</p>',
-    expected: { exit: 1, rule: "contrast", element: ["#contrast-image-low"] },
+    expected: { exit: 1, rule: "contrast", element: ["#contrast-image-low"], message: "contrast 3.54:1 below 4.50:1" },
   },
   {
     path: "/contrast-gradient",
     name: "low-contrast text over a background gradient fails",
     body: '<p id="contrast-gradient-low" style="color: #888; background: linear-gradient(to right, #ffffff, #f2f2f2)">Low over gradient</p>',
-    expected: { exit: 1, rule: "contrast", element: ["#contrast-gradient-low"] },
+    expected: { exit: 1, rule: "contrast", element: ["#contrast-gradient-low"], message: "below 4.50:1" },
+  },
+  {
+    path: "/contrast-undecided",
+    name: "text the check cannot decode is reported as undecided",
+    body: '<p id="contrast-undecided-low" style="color: oklch(50% 0.1 250); background-color: #fff; background-image: url(' + contrastWhiteImage + ')">Undecidable over image</p>',
+    expected: { exit: 1, rule: "contrast-undecided", element: ["#contrast-undecided-low"], message: "contrast could not be decided from the rendered page" },
   },
   {
     path: "/contrast-focus",

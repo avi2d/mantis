@@ -209,6 +209,7 @@ async function scanKeyboard(page: Page, scan: JSHandle<Scan>, visitor?: FocusVis
         const descriptor = await scan.evaluate((state) => {
           const active = document.activeElement;
           if (state === null || !(active instanceof Element)) return null;
+          if ((active === document.body || active === document.documentElement) && !active.matches(":focus")) return null;
           return state.describe(active);
         });
         await visitor?.(descriptor);

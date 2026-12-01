@@ -257,8 +257,10 @@ async function checkContrast() {
       ? clean
       : `route ${JSON.stringify(path)}, rule ${JSON.stringify(expected.rule)}, element ${JSON.stringify(expected.element)}`;
     await Bun.write(config, JSON.stringify(plan));
-    const enabled = await browserCase(name, [], expected.exit, "stdout", reported);
+    const wanted = "message" in expected && typeof expected.message === "string" ? [reported, expected.message] : reported;
+    const enabled = await browserCase(name, [], expected.exit, "stdout", wanted);
     if (expected.exit === 0) equal(enabled.stdout, `mantis-browser: ${reported}\n`);
+    else equal(enabled.stdout.trim().split("\n").length, 1);
     await Bun.write(config, JSON.stringify({ ...plan, contrast: false }));
     const disabled = await browserCase(`contrast off runs other checks on ${path}`, [], 0, "stdout", clean);
     console.log(`Contrast timing ${path}: enabled ${enabled.elapsed} ms, disabled ${disabled.elapsed} ms, added ${enabled.elapsed - disabled.elapsed} ms`);
@@ -266,7 +268,7 @@ async function checkContrast() {
 
   const plan = { site: "site", routes };
   await Bun.write(config, JSON.stringify({
-    ...plan, contrast: { exclude: ["#contrast-image-low", "#contrast-gradient-low", "#contrast-focus-low"] },
+    ...plan, contrast: { exclude: ["#contrast-image-low", "#contrast-gradient-low", "#contrast-focus-low", "#contrast-undecided-low"] },
   }));
   await browserCase("selectors suppress matching contrast findings without excluding routes", [], 0, "stdout",
     `checked routes: ${routes.map(({ path }) => JSON.stringify(path)).join(", ")}`);

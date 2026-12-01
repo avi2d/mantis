@@ -83,6 +83,7 @@ function inflatePng(blocks: readonly Uint8Array[]): Uint8Array | undefined {
 }
 
 function predictPixel(filter: number, left: number, above: number, diagonal: number) {
+  if (filter === 0) return 0;
   if (filter === 1) return left;
   if (filter === 2) return above;
   if (filter === 3) return (left + above) >> 1;
@@ -173,18 +174,21 @@ function decodePng(input: Uint8Array): { readonly width: number; readonly height
   return { width: chunks.width, height: chunks.height, pixels };
 }
 
-// The minimum would indict antialiased edges, so the median background decides.
 function medianBackground(pixels: Uint8Array, foreground: readonly [number, number, number]) {
   const red: number[] = [];
   const green: number[] = [];
   const blue: number[] = [];
+  let foregroundPixels = 0;
   for (let at = 0; at < pixels.length; at += 4) {
-    if (Math.max(Math.abs(pixels[at] - foreground[0]), Math.abs(pixels[at + 1] - foreground[1]), Math.abs(pixels[at + 2] - foreground[2])) <= 16) continue;
+    if (Math.max(Math.abs(pixels[at] - foreground[0]), Math.abs(pixels[at + 1] - foreground[1]), Math.abs(pixels[at + 2] - foreground[2])) <= 16) {
+      foregroundPixels += 1;
+      continue;
+    }
     red.push(pixels[at]);
     green.push(pixels[at + 1]);
     blue.push(pixels[at + 2]);
   }
-  if (red.length < 10) return undefined;
+  if (red.length < 10 || foregroundPixels * 200 < pixels.length / 4) return undefined;
   const middle = (values: readonly number[]) => {
     const sorted = [...values].sort((a, b) => a - b);
     return sorted[Math.floor(sorted.length / 2)];
@@ -205,14 +209,25 @@ async function decideElement(page: Page, handle: ElementHandle): Promise<Decisio
   });
   if (style === null || style.text.trim() === "") return { kind: "skip" };
   const foreground = parseColor(style.color);
-  if (foreground === undefined || foreground[3] <= 0) return { kind: "skip" };
+  if (foreground === undefined) return { kind: "undecided" };
+  if (foreground[3] <= 0) return { kind: "skip" };
   try {
     await handle.scrollIntoViewIfNeeded({ timeout: 2000 });
   } catch {
     return { kind: "undecided" };
   }
   await handle.evaluate((node) => {
-    if (node instanceof Element) for (const animation of node.getAnimations({ subtree: true })) animation.finish();
+    if (!(node instanceof Element)) return;
+    for (const animation of node.getAnimations({ subtree: true })) {
+      const end = animation.effect?.getComputedTiming().endTime;
+      if (typeof end === "number" && !Number.isFinite(end)) continue;
+      if (animation.playbackRate === 0) continue;
+      try {
+        animation.finish();
+      } catch {
+        continue;
+      }
+    }
   });
   const box = await handle.boundingBox();
   if (box === null) return { kind: "skip" };
@@ -256,6 +271,25 @@ export async function validateContrastSelectors(page: Page, selectors: readonly 
   }, selectors);
 }
 
+async function resolveTarget(page: Page, target: readonly string[]): Promise<ElementHandle | null> {
+  let handle: ElementHandle | null = await page.locator(target[0]).first().elementHandle({ timeout: 2000 }).catch(() => null);
+  if (handle === null) return null;
+  for (const part of target.slice(1)) {
+    if (await handle.evaluate((node) => node instanceof HTMLIFrameElement).catch(() => false)) {
+      const frame = await handle.contentFrame().catch(() => null);
+      const next = frame === null ? null : await frame.locator(part).first().elementHandle({ timeout: 2000 }).catch(() => null);
+      await handle.dispose();
+      handle = next;
+    } else {
+      const next = await handle.$(part).catch(() => null);
+      await handle.dispose();
+      handle = next;
+    }
+    if (handle === null) return null;
+  }
+  return handle;
+}
+
 export async function checkIncompleteContrast(
   page: Page,
   targets: readonly (readonly string[])[],
@@ -263,9 +297,15 @@ export async function checkIncompleteContrast(
 ): Promise<readonly ContrastFinding[]> {
   const findings: ContrastFinding[] = [];
   for (const target of targets) {
-    if (target.length === 0) continue;
-    const handle = await page.locator(target[0]).first().elementHandle({ timeout: 2000 }).catch(() => null);
-    if (handle === null) continue;
+    if (target.length === 0) {
+      findings.push({ rule: "contrast-undecided", target, message: "contrast could not be decided from the rendered page" });
+      continue;
+    }
+    const handle = await resolveTarget(page, target);
+    if (handle === null) {
+      findings.push({ rule: "contrast-undecided", target, message: "contrast could not be decided from the rendered page" });
+      continue;
+    }
     try {
       if (await handle.evaluate((node, candidates) => node instanceof Element && candidates.some((selector) => node.matches(selector)), exclusions)) continue;
       const decision = await decideElement(page, handle);
@@ -280,7 +320,7 @@ export async function checkIncompleteContrast(
   return findings;
 }
 
-export function createFocusedContrast(page: Page, exclusions: readonly string[]): {
+export function createFocusedContrast(page: Page, exclusions: readonly string[], resting?: ReadonlySet<string>): {
   readonly visit: (descriptor: string | null) => Promise<void>;
   readonly findings: ContrastFinding[];
 } {
@@ -289,18 +329,53 @@ export function createFocusedContrast(page: Page, exclusions: readonly string[])
   return {
     findings,
     visit: async (descriptor) => {
-      if (descriptor === null || measured.has(descriptor)) return;
-      measured.add(descriptor);
+      if (descriptor === null) return;
       const active = await page.evaluateHandle<Element | null>(() => document.activeElement);
       try {
         const element = active.asElement();
         if (element === null) return;
         if (await element.evaluate((node, candidates) => node instanceof Element && candidates.some((selector) => node.matches(selector)), exclusions)) return;
-        const decision = await decideElement(page, element);
-        if (decision.kind === "fail") {
-          findings.push({ rule: "contrast", target: [descriptor], message: formatDecision(decision.ratio, decision.threshold) });
-        } else if (decision.kind === "undecided") {
-          findings.push({ rule: "contrast-undecided", target: [descriptor], message: "contrast could not be decided from the rendered page" });
+        const bearers = await element.evaluateHandle((root) => {
+          const ownText = (candidate: Element) => Array.from(candidate.childNodes)
+            .some((node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "");
+          const nested = root instanceof Element ? Array.from(root.querySelectorAll("*")) : [];
+          return (root instanceof Element && ownText(root) ? [root] : []).concat(nested.filter(ownText));
+        });
+        const handles: ElementHandle[] = [];
+        try {
+          for (const property of (await bearers.getProperties()).values()) {
+            const bearer = property.asElement();
+            if (bearer !== null) handles.push(bearer as ElementHandle);
+            else await property.dispose();
+          }
+        } finally {
+          await bearers.dispose();
+        }
+        for (const bearer of handles) {
+          try {
+            if (await bearer.evaluate((node, candidates) => node instanceof Element && candidates.some((selector) => node.matches(selector)), exclusions)) continue;
+            const bearerDescriptor = await bearer.evaluate((node) => {
+              const describe = (target: Element): string => {
+                if (target.id !== "") return "#" + CSS.escape(target.id);
+                const parent = target.parentElement;
+                if (parent === null) return target.localName;
+                const siblings = Array.from(parent.children).filter((child) => child.localName === target.localName);
+                return describe(parent) + " > " + target.localName + ":nth-of-type(" + (siblings.indexOf(target) + 1) + ")";
+              };
+              return node instanceof Element ? describe(node) : null;
+            });
+            if (bearerDescriptor === null || measured.has(bearerDescriptor)) continue;
+            measured.add(bearerDescriptor);
+            if (resting?.has(JSON.stringify([bearerDescriptor]))) continue;
+            const decision = await decideElement(page, bearer);
+            if (decision.kind === "fail") {
+              findings.push({ rule: "contrast", target: [bearerDescriptor], message: formatDecision(decision.ratio, decision.threshold) });
+            } else if (decision.kind === "undecided") {
+              findings.push({ rule: "contrast-undecided", target: [bearerDescriptor], message: "contrast could not be decided from the rendered page" });
+            }
+          } finally {
+            await bearer.dispose();
+          }
         }
       } finally {
         await active.dispose();
