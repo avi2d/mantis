@@ -1,6 +1,6 @@
 import { equal, ok } from "node:assert/strict";
 import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { packBrowser } from "./pack-browser";
@@ -80,21 +80,69 @@ async function checkInstalledImport(archive: string) {
 async function checkPlan() {
   await mkdir(project);
   const config = join(project, "mantis.browser.json");
-  const plan = { site: "site", routes: ["/"] };
+  const plan = { site: "site", routes: [{ path: "/", file: "landing.html" }] };
   const shard = ["--shard=2/2"];
   await browserCase("missing plan refuses instead of skipping", [], 2, "stderr", "missing browser plan");
   await browserCase("unknown flag refuses instead of running", ["--help"], 2, "stderr", "usage:");
   await browserCase("zero shard refuses instead of skipping", ["--shard=0/2"], 2, "stderr", "usage:");
-  await mkdir(join(project, "site"));
-  await Bun.write(join(project, "site/index.html"), "<!doctype html><title>Fixture</title><body>Fixture</body>");
-  await Bun.write(config, JSON.stringify({ ...plan, routes: ["/missing/"] }));
-  await browserCase("empty shard does not hide a missing route", shard, 1, "stdout", "routes without pages: /missing/");
+  await mkdir(join(project, "site/about"), { recursive: true });
+  await Bun.write(join(project, "site/landing.html"), "<!doctype html><title>Landing</title>");
+  await Bun.write(join(project, "site/about/index.html"), "<!doctype html><title>About</title>");
   await Bun.write(config, JSON.stringify(plan));
-  await browserCase("empty shard does not claim a checked page", shard, 0, "stdout", "no page was checked");
+  await browserCase("root uses landing.html instead of inferring index.html", shard, 0, "stdout", "no page was checked");
+  await browserCase("omitting --shard refuses instead of selecting a shard", [], 2, "stderr", "mantis-browser: this pilot does not run browser checks");
+  await Bun.write(config, JSON.stringify({ ...plan, routes: [{ path: "/about", file: "about/index.html" }] }));
+  await browserCase("/about uses its file instead of treating the route as a file", shard, 0, "stdout", "no page was checked");
+  await Bun.write(config, JSON.stringify({ ...plan, routes: [{ path: "/about/", file: "about/index.html" }] }));
+  await browserCase("/about/ accepts its declared index.html", shard, 0, "stdout", "no page was checked");
+  await Bun.write(config, JSON.stringify({ ...plan, routes: [{ path: "/about/", file: "about/declared.html" }] }));
+  await browserCase(
+    "missing declared file fails even when an inferred index.html exists",
+    shard, 1, "stdout", 'routes without pages: "/about/" (file "about/declared.html")',
+  );
+  await Bun.write(config, JSON.stringify({ ...plan, routes: [{ path: "/", file: "landing.html/child.html" }] }));
+  await browserCase(
+    "file below a regular file is reported as missing instead of a site read error",
+    shard, 1, "stdout", 'routes without pages: "/" (file "landing.html/child.html")',
+  );
+  await checkInvalidRoutes(config, plan.site, shard);
   await Bun.write(config, JSON.stringify({ ...plan, hooks: "./hooks.ts" }));
   await Bun.write(join(project, "hooks.ts"), "export default [];\n");
   await browserCase("unsupported hook refuses instead of skipping", shard, 2, "stderr", "browser hook scripts are not supported: ./hooks.ts");
   await rm(config);
+}
+
+async function checkInvalidRoutes(config: string, site: string, shard: readonly string[]) {
+  await Bun.write(config, JSON.stringify({ site, routes: [{ path: "/" }] }));
+  await browserCase(
+    "route with no file names the entry instead of falling back to index.html",
+    shard, 2, "stderr", 'routes[0] ("/") needs a nonempty relative file path',
+  );
+  await Bun.write(config, JSON.stringify({ site, routes: ["/"] }));
+  await browserCase(
+    "legacy route string is refused instead of inferring a file",
+    shard, 2, "stderr", "routes[0] needs a route object with path and file",
+  );
+
+  await mkdir(join(project, "site-other"));
+  await Bun.write(join(project, "site-other/outside.html"), "<!doctype html><title>Outside</title>");
+  await Bun.write(config, JSON.stringify({ site, routes: [{ path: "/", file: "../site-other/outside.html" }] }));
+  await browserCase(
+    "relative path into a sibling with the same prefix is refused instead of checked",
+    shard, 2, "stderr", 'routes[0] ("/") file "../site-other/outside.html" is outside the site directory',
+  );
+  const absoluteFile = join(project, site, "landing.html");
+  await Bun.write(config, JSON.stringify({ site, routes: [{ path: "/", file: absoluteFile }] }));
+  await browserCase(
+    "absolute file is refused even when it names a file inside the site",
+    shard, 2, "stderr", 'routes[0] ("/") needs a nonempty relative file path',
+  );
+  await symlink("../site-other", join(project, site, "linked"));
+  await Bun.write(config, JSON.stringify({ site, routes: [{ path: "/", file: "linked/outside.html" }] }));
+  await browserCase(
+    "linked directory cannot redirect the check to a file outside the site",
+    shard, 2, "stderr", 'routes[0] ("/") file "linked/outside.html" is outside the site directory',
+  );
 }
 
 async function checkDocsScope() {
@@ -107,17 +155,30 @@ async function checkDocsScope() {
   await git("add", "README.md");
   await git("commit", "--quiet", "-m", "docs: change fixture");
   await browserCase("docs-only change does not require a plan", [`--base=${base}`], 0, "stdout", "only repository documentation changed; no page was checked");
-  for (const path of ["docs/guide.MD", "Docs/guide.md", "DOCS/guide.md"]) {
+  const docsCases = [
+    {
+      path: "docs/guide.MD",
+      name: "docs/ uppercase Markdown extension skips instead of requiring a plan",
+      exit: 0, stream: "stdout", report: "only repository documentation changed; no page was checked",
+    },
+    {
+      path: "Docs/guide.md",
+      name: "Docs/ refuses instead of taking the docs-only skip",
+      exit: 2, stream: "stderr", report: "missing browser plan",
+    },
+    {
+      path: "DOCS/guide.md",
+      name: "DOCS/ refuses instead of taking the docs-only skip",
+      exit: 2, stream: "stderr", report: "missing browser plan",
+    },
+  ] as const;
+  for (const { path, name, exit, stream, report } of docsCases) {
     const pathBase = await git("rev-parse", "HEAD");
     await mkdir(dirname(join(project, path)), { recursive: true });
     await Bun.write(join(project, path), "# Fixture\n");
     await git("add", path);
     await git("commit", "--quiet", "-m", "docs: add path fixture");
-    if (path.startsWith("docs/")) {
-      await browserCase("docs/ uppercase Markdown extension skips instead of requiring a plan", [`--base=${pathBase}`], 0, "stdout", "only repository documentation changed; no page was checked");
-    } else {
-      await browserCase(`${path} refuses instead of taking docs-only skip`, [`--base=${pathBase}`], 2, "stderr", "missing browser plan");
-    }
+    await browserCase(name, [`--base=${pathBase}`], exit, stream, report);
     await git("rm", "--quiet", path);
     await git("commit", "--quiet", "-m", "docs: remove path fixture");
   }
