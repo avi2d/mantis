@@ -114,30 +114,21 @@ async function checkPlan() {
 }
 
 async function checkInvalidRoutes(config: string, site: string, shard: readonly string[]) {
+  const invalid = "mantis-browser: invalid browser plan: mantis.browser.json";
   await Bun.write(config, JSON.stringify({ site, routes: [{ path: "/" }] }));
-  await browserCase(
-    "route with no file names the entry instead of falling back to index.html",
-    shard, 2, "stderr", 'routes[0] ("/") needs a nonempty relative file path',
-  );
+  await browserCase("route with no file refuses instead of falling back to index.html", shard, 2, "stderr", invalid);
+  await Bun.write(config, JSON.stringify({ site, routes: [{ path: "/", file: "" }] }));
+  await browserCase("route with an empty file refuses instead of checking the site directory", shard, 2, "stderr", invalid);
   await Bun.write(config, JSON.stringify({ site, routes: ["/"] }));
-  await browserCase(
-    "legacy route string is refused instead of inferring a file",
-    shard, 2, "stderr", "routes[0] needs a route object with path and file",
-  );
+  await browserCase("legacy route string is refused instead of inferring a file", shard, 2, "stderr", invalid);
 
   await mkdir(join(project, "site-other"));
   await Bun.write(join(project, "site-other/outside.html"), "<!doctype html><title>Outside</title>");
   await Bun.write(config, JSON.stringify({ site, routes: [{ path: "/", file: "../site-other/outside.html" }] }));
-  await browserCase(
-    "relative path into a sibling with the same prefix is refused instead of checked",
-    shard, 2, "stderr", 'routes[0] ("/") file "../site-other/outside.html" is outside the site directory',
-  );
+  await browserCase("relative path into a sibling with the same prefix is refused instead of checked", shard, 2, "stderr", invalid);
   const absoluteFile = join(project, site, "landing.html");
   await Bun.write(config, JSON.stringify({ site, routes: [{ path: "/", file: absoluteFile }] }));
-  await browserCase(
-    "absolute file is refused even when it names a file inside the site",
-    shard, 2, "stderr", 'routes[0] ("/") needs a nonempty relative file path',
-  );
+  await browserCase("absolute file is refused even when it names a file inside the site", shard, 2, "stderr", invalid);
 }
 
 async function accessIsDenied(file: string): Promise<boolean> {

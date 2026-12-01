@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { statSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, normalize, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { printCommandResult, readGitScope, type CommandResult } from "@avi2dg/mantis-shared";
 
@@ -36,68 +36,36 @@ type Route = { readonly path: string; readonly file: string };
 type Plan = {
   readonly site: string;
   readonly routes: readonly Route[];
-  readonly hooks: string | undefined;
+  readonly hooks?: string;
 };
-
-type InvalidPlan = { readonly error: string };
-
-function isRoute(value: unknown): value is string {
-  return typeof value === "string" && /^\/(?:[^/?#\\\0]+\/)*[^/?#\\\0]*$/.test(value)
-    && value.split("/").every((segment) => segment !== "." && segment !== "..");
-}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function isWithinSite(site: string, file: string): boolean {
-  const fromSite = relative(site, file);
-  return !isAbsolute(fromSite) && fromSite !== ".." && !fromSite.startsWith(`..${sep}`);
+function isRoutePath(value: unknown): value is string {
+  return typeof value === "string" && /^\/(?:[^/?#\\\0]+\/)*[^/?#\\\0]*$/.test(value)
+    && value.split("/").every((segment) => segment !== "." && segment !== "..");
 }
 
-function routeEntry(index: number, path: string): string {
-  return `routes[${index}] (${JSON.stringify(path)})`;
+function isSiteFile(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.includes("\0") || isAbsolute(value)) return false;
+  const fromSite = normalize(value);
+  return fromSite !== ".." && !fromSite.startsWith(`..${sep}`);
 }
 
-function outsideSite(index: number, { path, file }: Route): string {
-  return `${routeEntry(index, path)} file ${JSON.stringify(file)} is outside the site directory`;
+function isRouteEntry(value: unknown): value is Route {
+  return isObject(value) && Object.keys(value).every((key) => key === "path" || key === "file")
+    && isRoutePath(value.path) && isSiteFile(value.file);
 }
 
-function readRoute(value: unknown, index: number, site: string): Route | InvalidPlan {
-  if (!isObject(value) || Object.keys(value).some((key) => key !== "path" && key !== "file")) {
-    return { error: `routes[${index}] needs a route object with path and file` };
-  }
-  const { path, file } = value;
-  if (!isRoute(path)) return { error: `routes[${index}] needs a valid route path` };
-  if (typeof file !== "string" || file.length === 0 || file.includes("\0") || isAbsolute(file)) {
-    return { error: `${routeEntry(index, path)} needs a nonempty relative file path` };
-  }
-  const route = { path, file };
-  if (!isWithinSite(site, `${site}${sep}${file}`)) return { error: outsideSite(index, route) };
-  return route;
-}
-
-function readPlan(value: unknown, directory: string): Plan | InvalidPlan {
-  if (!isObject(value) || Object.keys(value).some((key) => key !== "site" && key !== "routes" && key !== "hooks")) {
-    return { error: "expected a plan with site, routes, and optional hooks" };
-  }
+function isPlan(value: unknown): value is Plan {
+  if (!isObject(value)) return false;
   const { site, routes, hooks } = value;
-  if (typeof site !== "string" || site.length === 0 || site.includes("\0")) {
-    return { error: "site needs a nonempty directory path" };
-  }
-  if (!Array.isArray(routes) || routes.length === 0) return { error: "routes needs at least one route object" };
-  if (hooks !== undefined && (typeof hooks !== "string" || hooks.length === 0)) {
-    return { error: "hooks needs a nonempty file path" };
-  }
-  const siteDirectory = resolve(directory, site);
-  const entries: readonly unknown[] = routes;
-  const routePlans: Route[] = [];
-  for (const [index, entry] of entries.entries()) {
-    const route = readRoute(entry, index, siteDirectory);
-    if ("error" in route) return route;
-    routePlans.push(route);
-  }
-  return { site: siteDirectory, routes: routePlans, hooks };
+  return Object.keys(value).every((key) => key === "site" || key === "routes" || key === "hooks")
+    && typeof site === "string" && site.length > 0 && !site.includes("\0")
+    && Array.isArray(routes) && routes.length > 0 && routes.every(isRouteEntry)
+    && (hooks === undefined || (typeof hooks === "string" && hooks.length > 0));
 }
 
 function result(kind: CommandResult["kind"], message: string): CommandResult {
@@ -117,18 +85,17 @@ async function run(args: readonly string[], directory: string): Promise<CommandR
   }
 
   const config = Bun.file(join(directory, PLAN));
-  let data: unknown;
+  let plan: unknown;
   try {
     if (!await config.exists()) return result("refused", `missing browser plan: ${PLAN}`);
-    data = await config.json();
+    plan = await config.json();
   } catch {
     return result("refused", `cannot read ${PLAN} as JSON`);
   }
-  const plan = readPlan(data, directory);
-  if ("error" in plan) return result("refused", `invalid browser plan: ${PLAN}: ${plan.error}`);
+  if (!isPlan(plan)) return result("refused", `invalid browser plan: ${PLAN}`);
   if (plan.hooks !== undefined) return result("refused", `browser hook scripts are not supported: ${plan.hooks}`);
 
-  const { site } = plan;
+  const site = resolve(directory, plan.site);
   const shard = options.shard;
   if (shard === undefined || shard.index <= plan.routes.length) {
     return result("refused", "this pilot does not run browser checks");
