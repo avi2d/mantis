@@ -1,6 +1,6 @@
 import { equal, ok } from "node:assert/strict";
 import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { packBrowser } from "./pack-browser";
@@ -106,6 +106,7 @@ async function checkPlan() {
     shard, 1, "stdout", 'routes without pages: "/" (file "landing.html/child.html")',
   );
   await checkInvalidRoutes(config, plan.site, shard);
+  await checkUnreadableFile(config, plan.site, shard);
   await Bun.write(config, JSON.stringify({ ...plan, hooks: "./hooks.ts" }));
   await Bun.write(join(project, "hooks.ts"), "export default [];\n");
   await browserCase("unsupported hook refuses instead of skipping", shard, 2, "stderr", "browser hook scripts are not supported: ./hooks.ts");
@@ -137,6 +138,37 @@ async function checkInvalidRoutes(config: string, site: string, shard: readonly 
     "absolute file is refused even when it names a file inside the site",
     shard, 2, "stderr", 'routes[0] ("/") needs a nonempty relative file path',
   );
+}
+
+async function accessIsDenied(file: string): Promise<boolean> {
+  try {
+    await access(file);
+    return false;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "EACCES") return true;
+    throw error;
+  }
+}
+
+async function checkUnreadableFile(config: string, site: string, shard: readonly string[]) {
+  const blocked = join(project, site, "locked");
+  const file = join(blocked, "page.html");
+  await mkdir(blocked);
+  await Bun.write(file, "<!doctype html><title>Locked</title>");
+  await Bun.write(config, JSON.stringify({ site, routes: [{ path: "/locked", file: "locked/page.html" }] }));
+  await chmod(blocked, 0);
+  try {
+    if (!await accessIsDenied(file)) {
+      console.log("SKIP packed Mantis: fixture permissions do not deny file access");
+      return;
+    }
+    await browserCase(
+      "unreadable built file refuses instead of reporting a missing page",
+      shard, 2, "stderr", 'cannot read the built file for route "/locked" (file "locked/page.html")',
+    );
+  } finally {
+    await chmod(blocked, 0o755);
+  }
 }
 
 async function checkDocsScope() {

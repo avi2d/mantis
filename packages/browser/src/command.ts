@@ -137,21 +137,28 @@ async function run(args: readonly string[], directory: string): Promise<CommandR
   return checkEmptyShard(site, plan.routes, shard);
 }
 
-async function checkEmptyShard(site: string, routes: readonly Route[], shard: Shard): Promise<CommandResult> {
+function checkEmptyShard(site: string, routes: readonly Route[], shard: Shard): CommandResult {
   try {
     if (!statSync(site, { throwIfNoEntry: false })?.isDirectory()) {
       return result("refused", "build the site before checking an empty shard");
     }
-    const missing: string[] = [];
-    for (const route of routes) {
-      if (!await Bun.file(join(site, route.file)).exists()) {
-        missing.push(`${JSON.stringify(route.path)} (file ${JSON.stringify(route.file)})`);
-      }
-    }
-    if (missing.length > 0) return result("finding", `routes without pages: ${missing.join(", ")}`);
   } catch {
     return result("refused", "cannot read the built site");
   }
+
+  const missing: string[] = [];
+  for (const route of routes) {
+    const entry = `${JSON.stringify(route.path)} (file ${JSON.stringify(route.file)})`;
+    try {
+      if (statSync(join(site, route.file), { throwIfNoEntry: false })?.isFile()) continue;
+    } catch (error) {
+      if (!isObject(error) || (error.code !== "ENOENT" && error.code !== "ENOTDIR")) {
+        return result("refused", `cannot read the built file for route ${entry}`);
+      }
+    }
+    missing.push(entry);
+  }
+  if (missing.length > 0) return result("finding", `routes without pages: ${missing.join(", ")}`);
   return result("skipped", `shard ${shard.index} of ${shard.count} has no route; no page was checked`);
 }
 
