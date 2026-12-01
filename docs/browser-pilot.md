@@ -55,10 +55,46 @@ Shards take turns receiving routes in plan order.
 For example, with two shards, `--shard=2/2` checks the second, fourth, and sixth routes.
 An empty shard checks that the declared files exist, but does not start Chromium or load hooks.
 
+### Keyboard
+
+After axe-core and any repository hook, the keyboard check presses Tab on the same page.
+The check stops when focus wraps, stays on one element for ten consecutive presses, or reaches the Tab budget.
+The check sets the Tab budget from the number of candidate controls, with room for native controls with internal Tab stops.
+Tab presses inside frames and open shadow roots use a separate budget of 1,000 presses.
+If the budget runs out, the check does not report unvisited controls as unreachable.
+It checks the main document, not the contents of frames or shadow roots.
+After finishing finite animations, the check compares computed styles with and without focus.
+On the focused element, it compares the outline, box shadow, border, background color, text color, and text decoration line.
+On rendered `::before` and `::after` pseudo-elements, it compares the outline, box shadow, and border.
+It does not check focus cues on a different element or confirm what is visible in a screenshot.
+
+| Rule | Finding |
+| --- | --- |
+| `keyboard-unreachable` | Tab did not reach a visible, enabled link, button, form control, `details` summary, or element with a nonnegative `tabindex` during the scan. One Tab stop counts for a native radio group or a composite widget with inactive `tabindex="-1"` items. |
+| `keyboard-no-focus-indicator` | None of the styles checked shows a change that marks focus. |
+| `keyboard-trap` | Ten consecutive Tab presses left focus on the same element. |
+
+Composite widgets are elements with role `tablist`, `toolbar`, `menu`, `menubar`, `listbox`, `radiogroup`, `grid`, `tree`, or `treegrid`.
+An inactive item is exempt only if Tab reaches another item in that same widget.
+
+If `keyboard` is absent, the check runs on every selected route.
+Set `"keyboard": false` to turn off only the keyboard check.
+To suppress findings on elements that match one or more CSS selectors when the scan begins, set `keyboard.exclude`:
+
+```json
+{ "keyboard": { "exclude": ["#editor", ".widget button"] } }
+```
+
+Excluded elements stay in the Tab order.
+If an excluded element keeps focus, the scan stops without checking later controls.
+Browser rejects invalid keyboard settings with the same error as other invalid plan fields.
+Chromium checks CSS selector syntax when it opens a selected route.
+
 ### Hooks
 
 The optional `hooks` field names a script relative to the repository root.
-On each selected route, Chromium loads the page and runs axe-core before calling the script's named `checks` function.
+On each selected route, Chromium loads the page and runs axe-core.
+Browser calls the script's named `checks` function before the keyboard check presses Tab.
 The function receives a Playwright page and returns an array of findings, or an empty array if its checks pass.
 
 ```ts
@@ -76,7 +112,7 @@ export const checks: Checks = async (page) =>
 | --- | --- | --- |
 | Clean run | 0 | Standard output names the routes checked. |
 | Docs-only skip or empty shard | 0 | Standard output says that no page was checked. |
-| Axe violation or hook finding | 1 | Standard output names the route, rule, and element. A thrown hook reports rule `hook` and element `document`. |
+| Axe violation, keyboard finding, or hook finding | 1 | Standard output names the route, rule, and element. A thrown hook reports rule `hook` and element `document`. |
 | Missing declared file | 1 | Standard output names the route and the declared file. |
 | Setup or config error | 2 | Standard error names the problem. Examples include missing Chromium, an invalid plan, and a hook without a named `checks` function. |
 
@@ -85,8 +121,15 @@ export const checks: Checks = async (page) =>
 `bun run check:browser-pack` installs the tarball with npm in a clean consumer outside the workspace.
 The check verifies that npm leaves the browser cache absent and that only `mantis-browser install` fills it.
 It runs the installed bin on a clean page and a page with an unnamed button.
-A hook checks that the stylesheet loads and reports a heading finding.
-The check asserts the raw exits, output streams, and reported routes, and logs the cold install and check times.
+A hook checks that the stylesheet loads and that no Tab press has reached the page.
+The hook also reports a heading finding.
+The keyboard fixtures cover native date and time segments, closed-shadow controls, and animated element and pseudo-element focus rings.
+They also cover many reachable links and roving composite widgets.
+The failing fixtures hold an unreachable nested widget, an unreachable button, a button without a focus indicator, and a Tab trap.
+They also check that Tab stops inside frames and open shadow roots do not hide later focus findings.
+The check asserts the exit codes, output streams, and reported routes.
+It logs the cold install and check times.
+For each keyboard fixture, it also logs the command time difference with the keyboard check on and off.
 These assertions do not depend on Checks or the adapter comparison.
 
 The Linux `static` job runs the pack check through `bun run build`.
