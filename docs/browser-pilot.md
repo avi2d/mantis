@@ -193,7 +193,8 @@ For each keyboard fixture, it also logs the command time difference with the key
 The contrast fixtures cover a clean page, low contrast text over a background image, low contrast text over a gradient, low contrast text in the focused state, and text the check reports as undecided.
 They also cover a passing page with high contrast text over an image and a gradient.
 For each contrast fixture, the check logs the command time difference with the contrast check on and off.
-The motion fixtures cover a clean page with a reduce media query, an infinite spinner transform, a middle control's 200 millisecond focus transition, and a looping slide transform.
+The motion fixtures cover a clean page with a reduce media query.
+They also cover an infinite spinner transform, a middle control's 200 millisecond focus transition, and a looping slide transform.
 They also cover an opacity only fade and scroll driven animations that pass.
 The failing fixtures name the route, the element, the animated property, and the duration.
 For each motion fixture, the check logs the command time difference with the motion check on and off.

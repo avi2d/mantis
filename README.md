@@ -1,7 +1,7 @@
 # Mantis
 
 Mantis is a Bun workspace for separately installable checks packages for TypeScript repositories.
-Browser runs axe-core, a keyboard check, a contrast check, a motion check, and optional repository hooks in headless Chromium against declared routes in a built site.
+Browser runs axe-core, keyboard, contrast and motion checks, and optional repository hooks in headless Chromium against declared routes in a built site.
 Nothing in the workspace is published.
 
 ## Before you begin

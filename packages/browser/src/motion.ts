@@ -1,7 +1,7 @@
 import type { Page } from "playwright-core";
 import type { HookFinding } from "./hooks";
 
-export const MOTION_THRESHOLD_MS = 50;
+const MOTION_THRESHOLD_MS = 50;
 
 type MotionEntry = { readonly element: string; readonly property: string; readonly duration: string };
 
