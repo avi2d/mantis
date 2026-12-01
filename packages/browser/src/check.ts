@@ -5,6 +5,7 @@ import { chromium, type Browser, type Page } from "playwright-core";
 import type { Checks, HookFinding } from "./hooks";
 import { checkIncompleteContrast, createFocusedContrast, validateContrastSelectors } from "./contrast";
 import { checkKeyboard } from "./keyboard";
+import { collectMotion, validateMotionSelectors } from "./motion";
 import { serveSite, type BuiltSite, type Route } from "./site";
 
 type UncheckedHook = (...args: Parameters<Checks>) => unknown;
@@ -63,10 +64,25 @@ async function checkPage(
   checks: UncheckedHook | undefined,
   keyboardExclusions: readonly string[] | undefined,
   contrastExclusions: readonly string[] | undefined,
+  motionExclusions: readonly string[] | undefined,
 ): Promise<Findings> {
   const response = await page.goto(new URL(route.path, url).href);
   if (!response?.ok()) {
     throw new Error(`cannot open route ${JSON.stringify(route.path)} (HTTP ${response?.status() ?? "no response"})`);
+  }
+  const motionSeen = new Set<string>();
+  const motionReports: string[] = [];
+  const recordMotion = (entries: readonly { readonly element: string; readonly message?: string }[]) => {
+    for (const { element, message } of entries) {
+      const key = element + "|" + (message ?? "");
+      if (motionSeen.has(key)) continue;
+      motionSeen.add(key);
+      motionReports.push(formatFinding(route, "motion", JSON.stringify(element), message));
+    }
+  };
+  if (motionExclusions !== undefined) {
+    if (!await validateMotionSelectors(page, motionExclusions)) return { kind: "invalid-plan" } as const;
+    recordMotion(await collectMotion(page, motionExclusions));
   }
   const { violations, incomplete } = await new AxeBuilder({ page }).analyze();
   const findings = violations.flatMap(({ id, help, nodes }) =>
@@ -95,6 +111,10 @@ async function checkPage(
     findings.push(...keyboard.findings.map(({ rule, element }) => formatFinding(route, rule, JSON.stringify(element))));
     findings.push(...(focused?.findings ?? []).map(({ rule, target, message }) => formatFinding(route, rule, JSON.stringify(target), message)));
   }
+  if (motionExclusions !== undefined) {
+    recordMotion(await collectMotion(page, motionExclusions));
+    findings.push(...motionReports);
+  }
   return { kind: "checked", findings } as const;
 }
 
@@ -113,10 +133,11 @@ async function checkRoute(
   checks: UncheckedHook | undefined,
   keyboardExclusions: readonly string[] | undefined,
   contrastExclusions: readonly string[] | undefined,
+  motionExclusions: readonly string[] | undefined,
 ): Promise<Findings> {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ reducedMotion: "reduce" });
   try {
-    return await checkPage(await context.newPage(), url, route, checks, keyboardExclusions, contrastExclusions);
+    return await checkPage(await context.newPage(), url, route, checks, keyboardExclusions, contrastExclusions, motionExclusions);
   } catch (error) {
     throw new Error(`could not check route ${JSON.stringify(route.path)}: ${errorMessage(error)}`, { cause: error });
   } finally {
@@ -128,10 +149,11 @@ export async function checkRoutes(
   site: BuiltSite,
   routes: readonly Route[],
   directory: string,
-  { hookScript, keyboardExclusions, contrastExclusions }: {
+  { hookScript, keyboardExclusions, contrastExclusions, motionExclusions }: {
     readonly hookScript: string | undefined;
     readonly keyboardExclusions: readonly string[] | undefined;
     readonly contrastExclusions: readonly string[] | undefined;
+    readonly motionExclusions: readonly string[] | undefined;
   },
 ): Promise<Findings> {
   const checks = hookScript === undefined ? undefined : await loadHook(directory, hookScript);
@@ -141,7 +163,7 @@ export async function checkRoutes(
     try {
       const findings: string[] = [];
       for (const route of routes) {
-        const outcome = await checkRoute(browser, server.url, route, checks, keyboardExclusions, contrastExclusions);
+        const outcome = await checkRoute(browser, server.url, route, checks, keyboardExclusions, contrastExclusions, motionExclusions);
         if (outcome.kind === "invalid-plan") return outcome;
         findings.push(...outcome.findings);
       }

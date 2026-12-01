@@ -122,6 +122,35 @@ Excluded elements are skipped in both the resting and the focused measurement.
 Browser rejects invalid contrast settings with the same error as other invalid plan fields.
 Chromium checks CSS selector syntax when it opens a selected route.
 
+### Motion
+
+The motion check runs on the same page after load and after the keyboard walk.
+Chromium opens each route with the reduced motion preference set to reduce.
+The check reads running animations and transitions through document.getAnimations.
+The first read happens after load.
+The second read happens after the keyboard walk finishes.
+The walk supplies the focus changes and the check performs no second Tab pass.
+A finding is an animation or transition that still moves content under reduce.
+Motion covers transform, translate, rotate, scale, offset, and box position and size.
+Box position and size covers left, right, top, bottom, inset, width, height, and min and max width and height.
+The check reports motion when active duration exceeds 50 milliseconds or when repetition never ends.
+The 50 millisecond limit comes from the pack fixtures.
+Opacity and colour changes never fail.
+Each finding names the route, the element, the animated property, and the duration.
+The duration reads as milliseconds or as infinite.
+The check cannot see autoplaying video with no reduce handling.
+The check cannot see scroll driven animation.
+The check cannot see script animation that never appears in getAnimations.
+If motion is absent, the check runs on every selected route.
+Set motion to false to turn off only the motion check.
+To suppress findings on elements that match one or more CSS selectors, set motion exclude.
+```json
+{ "motion": { "exclude": ["#spinner", ".slide"] } }
+```
+Excluded elements are skipped in both reads.
+Browser rejects invalid motion settings with the same error as other invalid plan fields.
+Chromium checks CSS selector syntax when it opens a selected route.
+
 ### Hooks
 
 The optional `hooks` field names a script relative to the repository root.
@@ -144,7 +173,7 @@ export const checks: Checks = async (page) =>
 | --- | --- | --- |
 | Clean run | 0 | Standard output names the routes checked. |
 | Docs-only skip or empty shard | 0 | Standard output says that no page was checked. |
-| Axe violation, keyboard finding, contrast finding, or hook finding | 1 | Standard output names the route, rule, and element. A thrown hook reports rule `hook` and element `document`. A contrast finding also names the measured ratio and its threshold. |
+| Axe violation, keyboard finding, contrast finding, motion finding, or hook finding | 1 | Standard output names the route, rule, and element. A thrown hook reports rule `hook` and element `document`. A contrast finding also names the measured ratio and its threshold. A motion finding also names the animated property and its duration. |
 | Missing declared file | 1 | Standard output names the route and the declared file. |
 | Setup or config error | 2 | Standard error names the problem. Examples include missing Chromium, an invalid plan, and a hook without a named `checks` function. |
 
@@ -165,6 +194,10 @@ For each keyboard fixture, it also logs the command time difference with the key
 The contrast fixtures cover a clean page, low contrast text over a background image, low contrast text over a gradient, low contrast text in the focused state, and text the check reports as undecided.
 They also cover a passing page with high contrast text over an image and a gradient.
 For each contrast fixture, the check logs the command time difference with the contrast check on and off.
+The motion fixtures cover a clean page with a reduce media query, an infinite spinner transform, a focus transform transition, and a looping slide transform.
+They also cover an opacity only fade that passes.
+The failing fixtures name the route, the element, the animated property, and the duration.
+For each motion fixture, the check logs the command time difference with the motion check on and off.
 These assertions do not depend on Checks or the adapter comparison.
 
 The Linux `static` job runs the pack check through `bun run build`.

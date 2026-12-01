@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { contrastFixtures, contrastStyles } from "./browser-contrast-fixtures";
 import { excludedTraps, keyboardFixtures, keyboardStyles } from "./browser-keyboard-fixtures";
+import { motionFixtures } from "./browser-motion-fixtures";
 import { packBrowser } from "./pack-browser";
 
 const root = realpathSync(Bun.fileURLToPath(new URL("../", import.meta.url)));
@@ -137,6 +138,14 @@ async function checkPlan() {
     await Bun.write(config, JSON.stringify({ ...plan, keyboard }));
     const { stderr } = await browserCase(
       `malformed keyboard plan ${JSON.stringify(keyboard)} refuses instead of skipping an empty shard`,
+      shard, 2, "stderr", "invalid browser plan",
+    );
+    equal(stderr, "mantis-browser: invalid browser plan: mantis.browser.json\n");
+  }
+  for (const motion of [true, "on", null, { extra: true }, { exclude: "#target" }, { exclude: [3] }, { exclude: [" "] }]) {
+    await Bun.write(config, JSON.stringify({ ...plan, motion }));
+    const { stderr } = await browserCase(
+      `malformed motion plan ${JSON.stringify(motion)} refuses instead of skipping an empty shard`,
       shard, 2, "stderr", "invalid browser plan",
     );
     equal(stderr, "mantis-browser: invalid browser plan: mantis.browser.json\n");
@@ -294,6 +303,52 @@ async function checkContrast() {
   await rm(config);
 }
 
+async function checkMotion() {
+  const config = join(project, "mantis.browser.json");
+  const routes = motionFixtures.map(({ path }) => ({ path, file: `${path.slice(1)}.html` }));
+  for (const { path, name, body, expected } of motionFixtures) {
+    const plan = { site: "site", routes: [{ path, file: `${path.slice(1)}.html` }] };
+    await Bun.write(join(project, "site", `${path.slice(1)}.html`), fixturePage(body));
+    const clean = `checked routes: ${JSON.stringify(path)}`;
+    const reported = expected.exit === 0
+      ? clean
+      : `route ${JSON.stringify(path)}, rule ${JSON.stringify(expected.rule)}, element ${JSON.stringify(expected.element)}`;
+    await Bun.write(config, JSON.stringify(plan));
+    const enabled = await browserCase(name, [], expected.exit, "stdout", reported);
+    if (expected.exit === 0) equal(enabled.stdout, `mantis-browser: ${reported}\n`);
+    else {
+      equal(enabled.stdout.trim().split("\n").length, 1);
+      ok(enabled.stdout.includes("transform"), `${name}: finding names the animated property\n${enabled.stdout}`);
+    }
+    await Bun.write(config, JSON.stringify({ ...plan, motion: false }));
+    const disabled = await browserCase(`motion off runs other checks on ${path}`, [], 0, "stdout", clean);
+    console.log(`Motion timing ${path}: enabled ${enabled.elapsed} ms, disabled ${disabled.elapsed} ms, added ${enabled.elapsed - disabled.elapsed} ms`);
+  }
+
+  const plan = { site: "site", routes };
+  await Bun.write(config, JSON.stringify({
+    ...plan, motion: { exclude: ["#motion-spinner", "#motion-panel", "#motion-slide"] },
+  }));
+  await browserCase("selectors suppress matching motion findings without excluding routes", [], 0, "stdout",
+    `checked routes: ${routes.map(({ path }) => JSON.stringify(path)).join(", ")}`);
+
+  const shard = ["--shard=2/2"];
+  const single = { site: "site", routes: routes.slice(0, 1) };
+  for (const motion of [true, "on", null, { extra: true }, { exclude: "#target" }, { exclude: [3] }, { exclude: [" "] }]) {
+    await Bun.write(config, JSON.stringify({ ...single, motion }));
+    const { stderr } = await browserCase(
+      `malformed motion plan ${JSON.stringify(motion)} refuses instead of skipping an empty shard`,
+      shard, 2, "stderr", "invalid browser plan",
+    );
+    equal(stderr, "mantis-browser: invalid browser plan: mantis.browser.json\n");
+  }
+  await Bun.write(config, JSON.stringify({ ...plan, motion: { exclude: ["["] } }));
+  const { stderr } = await browserCase("invalid motion selector refuses instead of checking without exclusions", [], 2, "stderr",
+    "invalid browser plan");
+  equal(stderr, "mantis-browser: invalid browser plan: mantis.browser.json\n");
+  await rm(config);
+}
+
 async function checkInvalidRoutes(config: string, site: string, shard: readonly string[]) {
   const invalid = "mantis-browser: invalid browser plan: mantis.browser.json";
   await Bun.write(config, JSON.stringify({ site, routes: [{ path: "/" }] }));
@@ -392,6 +447,7 @@ try {
   await checkChromium();
   await checkKeyboard();
   await checkContrast();
+  await checkMotion();
 } catch (error) {
   if (!stop.signal.aborted) throw error;
 } finally {
