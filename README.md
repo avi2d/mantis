@@ -1,7 +1,7 @@
 # Mantis
 
 Mantis is a Bun workspace for separately installable checks packages for TypeScript repositories.
-Browser runs axe-core and optional repository hooks in headless Chromium against declared routes in a built site.
+Browser runs axe-core, a keyboard check, and optional repository hooks in headless Chromium against declared routes in a built site.
 Nothing in the workspace is published.
 
 ## Before you begin
@@ -34,7 +34,10 @@ Run the checks from the workspace root:
 1. Build your site and declare its built files in `mantis.browser.json`.
 1. Run `bunx mantis-browser check` from your repository root.
 
-See the [Browser plan and exit codes](docs/browser-pilot.md#browser-command) for route mapping, hooks, and flags.
+The keyboard check is on by default.
+Set `"keyboard": false` to turn it off or use `keyboard.exclude` to omit elements by CSS selector in `mantis.browser.json`.
+
+See the [Browser plan and exit codes](docs/browser-pilot.md#browser-command) for route mapping, keyboard rules, hooks, and flags.
 
 ## Where things are
 

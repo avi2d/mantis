@@ -65,6 +65,7 @@ async function browserCase(
   }
   equal(result[stream === "stdout" ? "stderr" : "stdout"], "", `${name}: unexpected output stream`);
   console.log(`PASS packed Mantis: ${name} (exit ${result.exit}, ${stream}, ${result.elapsed} ms)\n${report.trimEnd()}`);
+  return result;
 }
 
 function git(...args: string[]) {
@@ -130,11 +131,23 @@ async function checkPlan() {
     shard, 1, "stdout", 'routes without pages: "/" (file "landing.html/child.html")',
   );
   await checkInvalidRoutes(config, plan.site, shard);
+  for (const keyboard of ["on", null, { extra: true }, { exclude: "#target" }, { exclude: [3] }, { exclude: [" "] }]) {
+    await Bun.write(config, JSON.stringify({ ...plan, keyboard }));
+    const { stderr } = await browserCase(
+      `malformed keyboard plan ${JSON.stringify(keyboard)} refuses instead of skipping an empty shard`,
+      shard, 2, "stderr", "invalid browser plan",
+    );
+    equal(stderr, "mantis-browser: invalid browser plan: mantis.browser.json\n");
+  }
   await checkUnreadableFile(config, plan.site, shard);
   await Bun.write(config, JSON.stringify({ ...plan, hooks: "./hooks.ts" }));
   await Bun.write(join(project, "hooks.ts"), "export default [];\n");
   await browserCase("hook without a named checks function refuses instead of skipping", [], 2, "stderr", "expected a named checks function");
   await rm(config);
+}
+
+function fixturePage(body: string) {
+  return `<!doctype html><html lang="en"><head><title>Fixture</title><link rel="stylesheet" href="/style.css"></head><body><main><h1>Fixture</h1>${body}</main></body></html>`;
 }
 
 async function checkChromium() {
@@ -143,11 +156,9 @@ async function checkChromium() {
     site: "site",
     routes: [{ path: "/clean", file: "clean.html" }, { path: "/broken/", file: "unnamed-button.html" }],
   };
-  const page = (body: string) =>
-    `<!doctype html><html lang="en"><head><title>Fixture</title><link rel="stylesheet" href="/style.css"></head><body><main><h1>Fixture</h1>${body}</main></body></html>`;
   await Bun.write(join(project, "site/style.css"), "main { color: navy; }");
-  await Bun.write(join(project, "site/clean.html"), page(""));
-  await Bun.write(join(project, "site/unnamed-button.html"), page('<button id="nameless"></button>'));
+  await Bun.write(join(project, "site/clean.html"), fixturePage(""));
+  await Bun.write(join(project, "site/unnamed-button.html"), fixturePage('<button id="nameless"></button>'));
   await Bun.write(config, JSON.stringify(plan));
 
   const cleanShard = ["--shard=1/2"];
@@ -180,6 +191,76 @@ export const checks: Checks = async (page) => {
     'route "/clean", rule "fixture-heading", element "h1"',
     violation,
   ]);
+  await rm(config);
+}
+
+async function checkKeyboard() {
+  const config = join(project, "mantis.browser.json");
+  const stylesheet = join(project, "site/style.css");
+  await Bun.write(stylesheet, `
+    #shadow:focus-visible { outline: none; box-shadow: 0 0 0 3px navy; }
+    #border { border: 3px solid transparent; }
+    #border:focus-visible { outline: none; border-color: navy; }
+    #no-ring:focus { outline: none; box-shadow: 0 0 0 3px transparent; }
+  `);
+
+  const fixtures = [
+    {
+      path: "/keyboard-clean",
+      name: "native Tab order accepts shadow and border rings without requiring disabled, hidden, or arrow-key controls",
+      body: `<a href="#shadow">Jump to shadow</a>
+        <button id="shadow">Shadow</button><button id="border">Border</button>
+        <label><input type="radio" name="choices" checked> First</label>
+        <label><input type="radio" name="choices"> Second</label>
+        <button disabled>Disabled</button><button hidden>Hidden</button>`,
+      expected: { exit: 0 },
+    },
+    {
+      path: "/keyboard-unreachable",
+      name: "native button with negative tabindex is not ignored",
+      body: '<button id="unreachable" tabindex="-1">Unreachable</button>',
+      expected: { exit: 1, rule: "keyboard-unreachable", element: "#unreachable" },
+    },
+    {
+      path: "/keyboard-no-indicator",
+      name: "transparent shadow does not replace a removed outline",
+      body: '<button id="no-ring">No ring</button>',
+      expected: { exit: 1, rule: "keyboard-no-focus-indicator", element: "#no-ring" },
+    },
+    {
+      path: "/keyboard-trap",
+      name: "Tab remaining on the same button is not treated as a normal wrap",
+      body: `<button id="trap" onkeydown="if (event.key === 'Tab') event.preventDefault()">Trap</button>`,
+      expected: { exit: 1, rule: "keyboard-trap", element: "#trap" },
+    },
+  ] as const;
+
+  const routes = fixtures.map(({ path }) => ({ path, file: `${path.slice(1)}.html` }));
+  for (const [index, { path, name, body, expected }] of fixtures.entries()) {
+    const file = `${path.slice(1)}.html`;
+    await Bun.write(join(project, "site", file), fixturePage(body));
+    const plan = { site: "site", routes: [{ path, file }] };
+    const clean = `checked routes: ${JSON.stringify(path)}`;
+    const reported = expected.exit === 0
+      ? clean
+      : `route ${JSON.stringify(path)}, rule ${JSON.stringify(expected.rule)}, element ${JSON.stringify(expected.element)}`;
+    await Bun.write(config, JSON.stringify(index % 2 === 0 ? plan : { ...plan, keyboard: true }));
+    const enabled = await browserCase(name, [], expected.exit, "stdout", reported);
+    equal(enabled.stdout, `mantis-browser: ${reported}\n`);
+    await Bun.write(config, JSON.stringify({ ...plan, keyboard: false }));
+    const disabled = await browserCase(`keyboard off runs other checks on ${path}`, [], 0, "stdout", clean);
+    console.log(`Keyboard timing ${path}: enabled ${enabled.elapsed} ms, disabled ${disabled.elapsed} ms, added ${enabled.elapsed - disabled.elapsed} ms`);
+  }
+
+  const plan = { site: "site", routes };
+  await Bun.write(config, JSON.stringify({ ...plan, keyboard: { exclude: ["#unreachable", "#no-ring", "#trap"] } }));
+  await browserCase("selectors suppress matching findings across routes without excluding routes", [], 0, "stdout",
+    `checked routes: ${routes.map(({ path }) => JSON.stringify(path)).join(", ")}`);
+
+  await Bun.write(config, JSON.stringify({ ...plan, keyboard: { exclude: ["["] } }));
+  const { stderr } = await browserCase("invalid CSS selector refuses instead of checking without exclusions", [], 2, "stderr",
+    "invalid browser plan");
+  equal(stderr, "mantis-browser: invalid browser plan: mantis.browser.json\n");
   await rm(config);
 }
 
@@ -279,6 +360,7 @@ try {
   await checkPlan();
   await checkDocsScope();
   await checkChromium();
+  await checkKeyboard();
 } catch (error) {
   if (!stop.signal.aborted) throw error;
 } finally {

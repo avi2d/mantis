@@ -5,6 +5,7 @@ import { printCommandResult, readGitScope, type CommandResult } from "@avi2dg/ma
 import { readSite, routePathname, type Route } from "./site";
 
 const PLAN = "mantis.browser.json";
+const INVALID_PLAN = `invalid browser plan: ${PLAN}`;
 const USAGE = "usage: mantis-browser install | mantis-browser check [--base=<git-ref>] [--shard=<index>/<count>]";
 
 type Shard = { readonly index: number; readonly count: number };
@@ -31,10 +32,13 @@ function readArgs(args: readonly string[]) {
   }
 }
 
+type KeyboardPlan = boolean | { readonly exclude?: readonly string[] };
+
 type Plan = {
   readonly site: string;
   readonly routes: readonly Route[];
   readonly hooks?: string;
+  readonly keyboard?: KeyboardPlan;
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -65,14 +69,23 @@ function isRouteEntry(value: unknown): value is Route {
     && isRoutePath(value.path) && isSiteFile(value.file);
 }
 
+function isKeyboardPlan(value: unknown): value is KeyboardPlan {
+  if (typeof value === "boolean") return true;
+  if (!isObject(value) || Object.keys(value).some((key) => key !== "exclude")) return false;
+  const { exclude } = value;
+  return exclude === undefined || (Array.isArray(exclude)
+    && exclude.every((selector) => typeof selector === "string" && selector.trim() !== "" && !selector.includes("\0")));
+}
+
 function isPlan(value: unknown): value is Plan {
   if (!isObject(value)) return false;
-  const { site, routes, hooks } = value;
-  return Object.keys(value).every((key) => key === "site" || key === "routes" || key === "hooks")
+  const { site, routes, hooks, keyboard } = value;
+  return Object.keys(value).every((key) => key === "site" || key === "routes" || key === "hooks" || key === "keyboard")
     && typeof site === "string" && site.length > 0 && !site.includes("\0")
     && Array.isArray(routes) && routes.length > 0 && routes.every(isRouteEntry)
     && new Set(routes.map(({ path }) => routePathname(path))).size === routes.length
-    && (hooks === undefined || (typeof hooks === "string" && hooks.length > 0 && !hooks.includes("\0")));
+    && (hooks === undefined || (typeof hooks === "string" && hooks.length > 0 && !hooks.includes("\0")))
+    && (keyboard === undefined || isKeyboardPlan(keyboard));
 }
 
 function result(kind: CommandResult["kind"], message: string): CommandResult {
@@ -84,6 +97,11 @@ function isDocsPath(path: string): boolean {
 }
 
 type CheckResult = CommandResult | { readonly kind: "passed"; readonly report: string };
+
+function keyboardExclusions(keyboard: KeyboardPlan | undefined): readonly string[] | undefined {
+  if (keyboard === false) return undefined;
+  return typeof keyboard === "object" ? keyboard.exclude ?? [] : [];
+}
 
 async function run(args: readonly string[], directory: string): Promise<CheckResult> {
   const options = readArgs(args);
@@ -101,7 +119,7 @@ async function run(args: readonly string[], directory: string): Promise<CheckRes
   } catch {
     return result("refused", `cannot read ${PLAN} as JSON`);
   }
-  if (!isPlan(plan)) return result("refused", `invalid browser plan: ${PLAN}`);
+  if (!isPlan(plan)) return result("refused", INVALID_PLAN);
 
   try {
     const site = await readSite(resolve(directory, plan.site), plan.routes);
@@ -116,7 +134,12 @@ async function run(args: readonly string[], directory: string): Promise<CheckRes
     }
 
     const { checkRoutes } = await import("./check");
-    const findings = await checkRoutes(site.site, routes, directory, plan.hooks);
+    const outcome = await checkRoutes(site.site, routes, directory, {
+      hookScript: plan.hooks,
+      keyboardExclusions: keyboardExclusions(plan.keyboard),
+    });
+    if (outcome.kind === "invalid-plan") return result("refused", INVALID_PLAN);
+    const { findings } = outcome;
     if (findings.length > 0) return result("finding", findings.join("\n"));
     const checked = routes.map(({ path }) => JSON.stringify(path)).join(", ");
     return { kind: "passed", report: `mantis-browser: checked routes: ${checked}` };

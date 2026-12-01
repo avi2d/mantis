@@ -1,11 +1,14 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
-import { chromium, type Page } from "playwright-core";
+import { chromium, type Browser, type Page } from "playwright-core";
 import type { Checks, HookFinding } from "./hooks";
+import { checkKeyboard } from "./keyboard";
 import { serveSite, type BuiltSite, type Route } from "./site";
 
 type UncheckedHook = (...args: Parameters<Checks>) => unknown;
+type Findings = { readonly kind: "checked"; readonly findings: readonly string[] }
+  | { readonly kind: "invalid-plan" };
 
 function isHook(value: unknown): value is UncheckedHook {
   return typeof value === "function";
@@ -52,7 +55,9 @@ async function checkHook(page: Page, route: Route, checks: UncheckedHook) {
   return entries.map(({ rule, element, message }) => formatFinding(route, rule, JSON.stringify(element), message));
 }
 
-async function checkPage(page: Page, url: URL, route: Route, checks: UncheckedHook | undefined) {
+async function checkPage(
+  page: Page, url: URL, route: Route, checks: UncheckedHook | undefined, keyboardExclusions: readonly string[] | undefined,
+): Promise<Findings> {
   const response = await page.goto(new URL(route.path, url).href);
   if (!response?.ok()) {
     throw new Error(`cannot open route ${JSON.stringify(route.path)} (HTTP ${response?.status() ?? "no response"})`);
@@ -60,8 +65,13 @@ async function checkPage(page: Page, url: URL, route: Route, checks: UncheckedHo
   const { violations } = await new AxeBuilder({ page }).analyze();
   const findings = violations.flatMap(({ id, help, nodes }) =>
     nodes.map(({ target }) => formatFinding(route, id, JSON.stringify(target), help)));
+  if (keyboardExclusions !== undefined) {
+    const keyboard = await checkKeyboard(page, keyboardExclusions);
+    if (keyboard.kind === "invalid-selector") return { kind: "invalid-plan" } as const;
+    findings.push(...keyboard.findings.map(({ rule, element }) => formatFinding(route, rule, JSON.stringify(element))));
+  }
   if (checks !== undefined) findings.push(...await checkHook(page, route, checks));
-  return findings;
+  return { kind: "checked", findings } as const;
 }
 
 async function launchBrowser() {
@@ -72,12 +82,28 @@ async function launchBrowser() {
   }
 }
 
+async function checkRoute(
+  browser: Browser, url: URL, route: Route, checks: UncheckedHook | undefined, keyboardExclusions: readonly string[] | undefined,
+): Promise<Findings> {
+  const context = await browser.newContext();
+  try {
+    return await checkPage(await context.newPage(), url, route, checks, keyboardExclusions);
+  } catch (error) {
+    throw new Error(`could not check route ${JSON.stringify(route.path)}: ${errorMessage(error)}`, { cause: error });
+  } finally {
+    await context.close();
+  }
+}
+
 export async function checkRoutes(
   site: BuiltSite,
   routes: readonly Route[],
   directory: string,
-  hookScript: string | undefined,
-): Promise<readonly string[]> {
+  { hookScript, keyboardExclusions }: {
+    readonly hookScript: string | undefined;
+    readonly keyboardExclusions: readonly string[] | undefined;
+  },
+): Promise<Findings> {
   const checks = hookScript === undefined ? undefined : await loadHook(directory, hookScript);
   const server = serveSite(site);
   try {
@@ -85,17 +111,11 @@ export async function checkRoutes(
     try {
       const findings: string[] = [];
       for (const route of routes) {
-        const context = await browser.newContext();
-        try {
-          const page = await context.newPage();
-          findings.push(...await checkPage(page, server.url, route, checks));
-        } catch (error) {
-          throw new Error(`could not check route ${JSON.stringify(route.path)}: ${errorMessage(error)}`, { cause: error });
-        } finally {
-          await context.close();
-        }
+        const outcome = await checkRoute(browser, server.url, route, checks, keyboardExclusions);
+        if (outcome.kind === "invalid-plan") return outcome;
+        findings.push(...outcome.findings);
       }
-      return findings;
+      return { kind: "checked", findings } as const;
     } finally {
       await browser.close();
     }
