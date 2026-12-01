@@ -3,6 +3,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
+import { packBrowser } from "./pack-browser";
 
 const root = realpathSync(Bun.fileURLToPath(new URL("../", import.meta.url)));
 const temp = realpathSync(tmpdir());
@@ -13,8 +14,10 @@ if (temp === root || temp.startsWith(root + sep)) {
 
 const scratch = mkdtempSync(join(temp, "checks-contract-"));
 const stop = new AbortController();
+const compareMantis = process.argv.includes("--compare-mantis");
 const consumer = join(scratch, "consumer");
 const project = join(consumer, "project");
+const mantisConsumer = join(scratch, "mantis-consumer");
 const env = {
   ...process.env,
   CI: "true",
@@ -26,13 +29,14 @@ const env = {
 
 async function run(args: readonly string[], cwd = project, overrides: Record<string, string> = {}) {
   stop.signal.throwIfAborted();
+  const started = performance.now();
   const child = Bun.spawn([...args], { cwd, env: { ...env, ...overrides }, stdout: "pipe", stderr: "pipe", signal: stop.signal });
   const [exit, stdout, stderr] = await Promise.all([
     child.exited,
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
   ]);
-  return { exit, stdout, stderr };
+  return { exit, stdout, stderr, elapsed: Math.round(performance.now() - started) };
 }
 
 async function command(args: readonly string[], cwd = project) {
@@ -45,6 +49,8 @@ const git = (...args: string[]) => command(["git", ...args]);
 const browser = join(consumer, "node_modules/.bin/checks-browser");
 const workflows = join(consumer, "node_modules/.bin/checks-workflows");
 const config = join(project, "checks.browser.config.ts");
+const mantis = join(mantisConsumer, "node_modules/.bin/mantis-browser");
+const mantisConfig = join(project, "mantis.browser.json");
 const plan = {
   site: "site",
   routes: [{ path: "/", locale: "en" }],
@@ -58,13 +64,44 @@ async function writePlan(value: unknown) {
   await Bun.write(config, `export default ${JSON.stringify(value)};\n`);
 }
 
-async function browserCase(name: string, args: readonly string[], exit: 0 | 1 | 2, stream: "stdout" | "stderr", text: string, overrides: Record<string, string> = {}) {
-  const result = await run([process.execPath, browser, ...args], project, overrides);
+type Outcome = Awaited<ReturnType<typeof run>>;
+type ExpectedReport = { readonly exit: 0 | 1 | 2; readonly stream: "stdout" | "stderr"; readonly text: string };
+
+function checkReport(name: string, result: Outcome, { exit, stream, text }: ExpectedReport) {
   equal(result.exit, exit, `${name}: exit\n${result.stdout}\n${result.stderr}`);
   ok(result[stream].startsWith("browser:"), `${name}: missing browser: prefix\n${result[stream]}`);
   ok(result[stream].includes(text), `${name}: missing ${JSON.stringify(text)}\n${result[stream]}`);
   equal(result[stream === "stdout" ? "stderr" : "stdout"], "", `${name}: unexpected output stream`);
-  console.log(`PASS ${name}: exit ${exit}, ${stream} browser:`);
+}
+
+async function browserCase(name: string, args: readonly string[], expected: ExpectedReport, overrides: Record<string, string> = {}) {
+  const result = await run([process.execPath, browser, ...args], project, overrides);
+  checkReport(name, result, expected);
+  console.log(`PASS Checks: ${name} (exit ${result.exit}, ${expected.stream}, ${result.elapsed} ms)\n${result[expected.stream].trimEnd()}`);
+}
+
+async function compareBrowser(name: string, args: readonly string[], expected: ExpectedReport, options: {
+  readonly mantisArgs?: readonly string[];
+  readonly checksEnv?: Record<string, string>;
+} = {}) {
+  if (!compareMantis) {
+    await browserCase(name, args, expected, options.checksEnv);
+    return;
+  }
+  const checks = await run([process.execPath, browser, ...args], project, options.checksEnv);
+  const mantisResult = await run([process.execPath, mantis, ...(options.mantisArgs ?? args)]);
+  console.log(JSON.stringify({
+    fixture: name,
+    runtime: process.execPath,
+    checks,
+    mantis: mantisResult,
+    differences: {
+      exit: checks.exit !== mantisResult.exit,
+      stdout: checks.stdout !== mantisResult.stdout,
+      stderr: checks.stderr !== mantisResult.stderr,
+      elapsedMs: mantisResult.elapsed - checks.elapsed,
+    },
+  }, null, 2));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -132,6 +169,15 @@ try {
     dependencies: { "@avi2dg/checks": `file:${archive}`, effect: "4.1.6" },
   }));
   await command([process.execPath, "install", "--ignore-scripts"], consumer);
+  if (compareMantis) {
+    const mantisArchive = join(scratch, "browser.tgz");
+    await packBrowser(mantisArchive, stop.signal);
+    await mkdir(mantisConsumer);
+    await Bun.write(join(mantisConsumer, "package.json"), JSON.stringify({
+      private: true, dependencies: { "@avi2dg/mantis-browser": `file:${mantisArchive}` },
+    }));
+    await command([process.execPath, "install", "--ignore-scripts"], mantisConsumer);
+  }
   await git("-c", "init.templateDir=", "init", "--quiet", "--initial-branch=main");
   await git("config", "--local", "user.name", "Contract fixture");
   await git("config", "--local", "user.email", "contract@example.invalid");
@@ -149,27 +195,50 @@ try {
   const event = join(scratch, "event.json");
   await Bun.write(event, JSON.stringify({ pull_request: { number: 1, title: "docs: change fixture", base: { ref: "main" }, head: { sha: head } } }));
 
-  await browserCase("docs-only PR skips without a plan", ["--pr"], 0, "stdout", "no page was checked", { GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: event });
-  await browserCase("unknown flag is refused", ["--help"], 2, "stderr", "usage:");
-  await browserCase("zero shard is refused", ["--shard=0/2"], 2, "stderr", "usage:");
-  await browserCase("missing plan is refused", [], 2, "stderr", "no browser plan");
-  await writePlan({ ...plan, unexpected: true });
-  await browserCase("unknown config key is refused", [], 2, "stderr", "unexpected");
-  await writePlan({ ...plan, site: "unbuilt" });
-  await browserCase("missing build is refused", [], 2, "stderr", "build the site");
+  await compareBrowser("docs-only PR skips instead of requiring a plan", ["--pr"],
+    { exit: 0, stream: "stdout", text: "changes only top-level and docs/ Markdown, so no page was checked" },
+    {
+      mantisArgs: [`--base=${base}`], checksEnv: { GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: event },
+    });
+  if (!compareMantis) {
+    await browserCase("unknown flag is refused", ["--help"], { exit: 2, stream: "stderr", text: "usage:" });
+    await browserCase("zero shard is refused", ["--shard=0/2"], { exit: 2, stream: "stderr", text: "usage:" });
+  }
+  await compareBrowser("missing plan is refused instead of reporting a skip", [],
+    { exit: 2, stream: "stderr", text: "no browser plan" });
+  if (!compareMantis) {
+    await writePlan({ ...plan, unexpected: true });
+    await browserCase("unknown config key is refused", [], { exit: 2, stream: "stderr", text: "unexpected" });
+    await writePlan({ ...plan, site: "unbuilt" });
+    await browserCase("missing build is refused", [], { exit: 2, stream: "stderr", text: "build the site" });
+  }
 
   await mkdir(join(project, "site"));
   await Bun.write(join(project, "site/index.html"), "<!doctype html><html lang=en><title>Fixture</title><body>Fixture</body></html>");
+  const shard = ["--shard=2/2"];
+  const mantisPlan = { site: plan.site, routes: plan.routes.map(({ path }) => path) };
   await writePlan({ ...plan, routes: [{ path: "/missing/", locale: "en" }] });
-  await browserCase("empty shard still fails a missing route", ["--shard=2/2"], 1, "stdout", "route /missing/ serves no page");
+  await Bun.write(mantisConfig, JSON.stringify({ ...mantisPlan, routes: ["/missing/"] }));
+  await compareBrowser("empty shard fails instead of hiding a missing route", shard,
+    { exit: 1, stream: "stdout", text: "route /missing/ serves no page" });
   await writePlan(plan);
-  await browserCase("empty shard without missing routes passes", ["--shard=2/2"], 0, "stdout", "this shard holds no check");
+  await Bun.write(mantisConfig, JSON.stringify(mantisPlan));
+  await compareBrowser("empty shard skips without claiming a page was checked", shard,
+    { exit: 0, stream: "stdout", text: "this shard holds no check, so no page was checked" });
+  const hooks = "./bad-hooks.ts";
+  await Bun.write(join(project, hooks), "export default [];\n");
+  await writePlan({ ...plan, hooks });
+  await Bun.write(mantisConfig, JSON.stringify({ ...mantisPlan, hooks }));
+  await compareBrowser("unsupported hook is refused instead of silently skipped", shard,
+    { exit: 2, stream: "stderr", text: "exports no checks a runner can call" });
 
-  await command([process.execPath, workflows, "--write"]);
-  await statusContexts("code");
-  await rm(join(project, ".github"), { recursive: true });
-  await command([process.execPath, workflows, "--write", "--pages", "contract", "--domain", "contract.example", "--production", "example/contract"]);
-  await statusContexts("site");
+  if (!compareMantis) {
+    await command([process.execPath, workflows, "--write"]);
+    await statusContexts("code");
+    await rm(join(project, ".github"), { recursive: true });
+    await command([process.execPath, workflows, "--write", "--pages", "contract", "--domain", "contract.example", "--production", "example/contract"]);
+    await statusContexts("site");
+  }
 } catch (error) {
   if (!stop.signal.aborted) throw error;
 } finally {
