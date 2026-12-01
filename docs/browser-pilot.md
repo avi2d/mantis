@@ -58,6 +58,7 @@ The pack check also verifies that unknown flags and a zero shard index are refus
 | Empty shard with all declared pages present | 0 | Standard output explains that no page was checked. |
 | Empty shard with a declared file missing | 1 | Standard output names the route and the declared file. |
 | Route entry with no file or with an absolute file path | 2 | Standard error names the entry and asks for a nonempty relative file path. |
+| Route file that leaves `site` through `..` | 2 | Standard error names the entry and says its file is outside the site directory. |
 | String instead of a route object | 2 | Standard error names the entry and asks for a route object with `path` and `file`. |
 | No browser plan and no docs-only skip | 2 | Standard error names the missing plan. |
 | Plan names a hook script | 2 | Standard error names the unsupported hook. |
