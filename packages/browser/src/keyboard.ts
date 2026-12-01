@@ -1,9 +1,8 @@
 import type { Page } from "playwright-core";
 import type { HookFinding } from "./hooks";
 
-const MAX_TABS = 250;
-
 function startKeyboardScan(selectors: readonly string[]) {
+  const maxStationaryTabs = 10;
   const excluded = new Set<Element>();
   try {
     for (const selector of selectors) {
@@ -34,6 +33,10 @@ function startKeyboardScan(selectors: readonly string[]) {
   }
 
   function focusMarks(element: Element) {
+    for (const animation of element.getAnimations()) {
+      const end = animation.effect?.getComputedTiming().endTime;
+      if (typeof end === "number" && Number.isFinite(end) && animation.playbackRate !== 0) animation.finish();
+    }
     const css = getComputedStyle(element);
     const shadows = css.boxShadow.match(/(?:\([^)]*\)|[^,()])+/g) ?? [];
     const visibleShadows = shadows.filter((shadow) => {
@@ -69,6 +72,10 @@ function startKeyboardScan(selectors: readonly string[]) {
     return JSON.stringify([element.name, element.form === null ? -1 : Array.from(document.forms).indexOf(element.form)]);
   }
 
+  function compositeWidget(element: Element) {
+    return element.closest('[role~="tablist"], [role~="toolbar"], [role~="menu"], [role~="menubar"], [role~="listbox"], [role~="radiogroup"], [role~="grid"], [role~="tree"], [role~="treegrid"]');
+  }
+
   function currentStop() {
     const element = document.activeElement;
     if (element === null || ((element === document.body || element === document.documentElement) && !element.matches(":focus"))) {
@@ -82,6 +89,7 @@ function startKeyboardScan(selectors: readonly string[]) {
   const findings: HookFinding[] = [];
   let previous = currentStop();
   let skipBoundary = previous !== null;
+  let stationaryTabs = 0;
 
   function observeFocus() {
     const active = currentStop();
@@ -90,8 +98,9 @@ function startKeyboardScan(selectors: readonly string[]) {
       if (candidate !== undefined && candidate.marks === undefined) candidate.marks = focusMarks(previous);
     }
     const stationary = active === previous;
+    stationaryTabs = stationary ? stationaryTabs + 1 : 0;
     previous = active;
-    return { active, stationary };
+    return { active, stationary, trapped: stationaryTabs >= maxStationaryTabs };
   }
 
   function atBoundary() {
@@ -100,17 +109,19 @@ function startKeyboardScan(selectors: readonly string[]) {
     return done;
   }
 
-  return { atBoundary, candidates, describe, excluded, findings, focusMarks, observeFocus, radioGroup, visited, visitedRadioGroups };
+  const tabBudget = (candidates.size + 1) * (maxStationaryTabs + 1) + 10;
+  return { atBoundary, candidates, compositeWidget, describe, excluded, findings, focusMarks, observeFocus, radioGroup, tabBudget, visited, visitedRadioGroups };
 }
 
 type Scan = ReturnType<typeof startKeyboardScan>;
 
 function advance(scan: Scan) {
   if (scan === null) return true;
-  const { active, stationary } = scan.observeFocus();
+  const { active, stationary, trapped } = scan.observeFocus();
   if (active === null) return scan.atBoundary();
   if (active instanceof HTMLIFrameElement || active.shadowRoot?.activeElement) return false;
   if (stationary) {
+    if (!trapped) return false;
     if (!scan.excluded.has(active)) scan.findings.push({ rule: "keyboard-trap", element: scan.describe(active) });
     return true;
   }
@@ -126,10 +137,15 @@ function advance(scan: Scan) {
   return false;
 }
 
-function finish(scan: Scan) {
+function finish(scan: Scan, completed: boolean) {
   if (scan === null) return [];
+  if (!completed) return scan.findings;
+  const visitedWidgets = new Set(Array.from(scan.visited, scan.compositeWidget));
   for (const [element, { reachable }] of scan.candidates) {
     if (!reachable || scan.visited.has(element) || scan.excluded.has(element)) continue;
+    const widget = scan.compositeWidget(element);
+    if ((element instanceof HTMLElement || element instanceof SVGElement) && element.tabIndex === -1
+      && widget !== null && visitedWidgets.has(widget)) continue;
     const group = scan.radioGroup(element);
     if (group !== undefined && scan.visitedRadioGroups.has(group)) continue;
     scan.findings.push({ rule: "keyboard-unreachable", element: scan.describe(element) });
@@ -144,11 +160,16 @@ export async function checkKeyboard(page: Page, selectors: readonly string[]): P
   const scan = await page.evaluateHandle(startKeyboardScan, selectors);
   try {
     if (selectors.length > 0 && await scan.evaluate((state) => state === null)) return { kind: "invalid-selector" } as const;
-    for (let tab = 0; tab < MAX_TABS; tab++) {
+    const tabBudget = await scan.evaluate((state) => state?.tabBudget ?? 0);
+    let completed = false;
+    for (let tab = 0; tab < tabBudget; tab++) {
       await page.keyboard.press("Tab");
-      if (await scan.evaluate(advance)) break;
+      if (await scan.evaluate(advance)) {
+        completed = true;
+        break;
+      }
     }
-    return { kind: "checked", findings: await scan.evaluate(finish) };
+    return { kind: "checked", findings: await scan.evaluate(finish, completed) };
   } finally {
     await scan.dispose();
   }

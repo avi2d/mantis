@@ -131,7 +131,7 @@ async function checkPlan() {
     shard, 1, "stdout", 'routes without pages: "/" (file "landing.html/child.html")',
   );
   await checkInvalidRoutes(config, plan.site, shard);
-  for (const keyboard of ["on", null, { extra: true }, { exclude: "#target" }, { exclude: [3] }, { exclude: [" "] }]) {
+  for (const keyboard of [true, "on", null, { extra: true }, { exclude: "#target" }, { exclude: [3] }, { exclude: [" "] }]) {
     await Bun.write(config, JSON.stringify({ ...plan, keyboard }));
     const { stderr } = await browserCase(
       `malformed keyboard plan ${JSON.stringify(keyboard)} refuses instead of skipping an empty shard`,
@@ -202,6 +202,10 @@ async function checkKeyboard() {
     #border { border: 3px solid transparent; }
     #border:focus-visible { outline: none; border-color: navy; }
     #no-ring:focus { outline: none; box-shadow: 0 0 0 3px transparent; }
+    .animated { outline: none; border: 3px solid transparent; transition: all 150ms; }
+    #animated-shadow:focus-visible { box-shadow: 0 0 0 3px navy; }
+    #animated-border:focus-visible { border-color: navy; }
+    #animated-outline:focus-visible { outline: 3px solid navy; }
   `);
 
   const fixtures = [
@@ -214,6 +218,70 @@ async function checkKeyboard() {
         <label><input type="radio" name="choices"> Second</label>
         <button disabled>Disabled</button><button hidden>Hidden</button>`,
       expected: { exit: 0 },
+    },
+    {
+      path: "/keyboard-native-segments",
+      name: "native date and time segments do not trap focus or hide later controls",
+      body: Array.from({ length: 4 }, () => ["date", "time", "datetime-local", "month", "week"]
+        .map((type) => `<label>${type}<input type="${type}"></label>`).join(""))
+        .join("") + "<button>After segmented inputs</button>",
+      expected: { exit: 0 },
+    },
+    {
+      path: "/keyboard-closed-shadow",
+      name: "closed shadow internal Tab stops do not trap the main document",
+      body: `<button>Before</button><keyboard-widget></keyboard-widget><button>After</button>
+        <script>customElements.define("keyboard-widget", class extends HTMLElement {
+          constructor() {
+            super();
+            this.attachShadow({ mode: "closed" }).innerHTML = "<button>First</button><button>Second</button>";
+          }
+        });</script>`,
+      expected: { exit: 0 },
+    },
+    {
+      path: "/keyboard-transitions",
+      name: "animated outline shadow and border rings are not reported missing",
+      body: `<button class="animated" id="animated-shadow" autofocus>Shadow</button>
+        <button class="animated" id="animated-border">Border</button>
+        <button class="animated" id="animated-outline">Outline</button>`,
+      expected: { exit: 0 },
+    },
+    {
+      path: "/keyboard-many-links",
+      name: "more than 250 reachable links are not reported unreachable",
+      body: Array.from({ length: 260 }, (_, index) => `<a href="#" id="link-${index}">Link ${index}</a>`).join(" "),
+      expected: { exit: 0 },
+    },
+    {
+      path: "/keyboard-roving-tabs",
+      name: "inactive tabs are not required in the Tab order of a reachable tablist",
+      body: `<div role="tablist" aria-label="Sections">
+        <button role="tab" aria-selected="true">First</button>
+        <button role="tab" aria-selected="false" tabindex="-1">Second</button>
+      </div>`,
+      expected: { exit: 0 },
+    },
+    {
+      path: "/keyboard-roving-widgets",
+      name: "inactive items across composite roles do not require separate Tab stops",
+      body: `<div role="toolbar" aria-label="Tools"><button>First</button><button tabindex="-01">Second</button></div>
+        <div role="menu" aria-label="Menu"><button role="menuitem">First</button><button role="menuitem" tabindex="-1">Second</button></div>
+        <div role="menubar" aria-label="Menu bar"><button role="menuitem">First</button><button role="menuitem" tabindex="-1">Second</button></div>
+        <div role="listbox" aria-label="Options"><button role="option" aria-selected="true">First</button><button role="option" aria-selected="false" tabindex="-1">Second</button></div>
+        <div role="radiogroup" aria-label="Choices"><button role="radio" aria-checked="true">First</button><button role="radio" aria-checked="false" tabindex="-1">Second</button></div>
+        <div role="grid" aria-label="Grid"><div role="row"><div role="gridcell"><button>First</button><button tabindex="-1">Second</button></div></div></div>
+        <div role="tree" aria-label="Tree"><button role="treeitem">First</button><button role="treeitem" tabindex="-1">Second</button></div>
+        <div role="treegrid" aria-label="Tree grid"><div role="row"><div role="gridcell"><button>First</button><button tabindex="-1">Second</button></div></div></div>`,
+      expected: { exit: 0 },
+    },
+    {
+      path: "/keyboard-nested-widget",
+      name: "a reachable outer toolbar does not exempt an unreachable nested toolbar",
+      body: `<div role="toolbar" aria-label="Outer"><button>Reachable</button>
+        <div role="toolbar" aria-label="Inner"><button id="nested-unreachable" tabindex="-1">Unreachable</button></div>
+      </div>`,
+      expected: { exit: 1, rule: "keyboard-unreachable", element: "#nested-unreachable" },
     },
     {
       path: "/keyboard-unreachable",
@@ -236,7 +304,7 @@ async function checkKeyboard() {
   ] as const;
 
   const routes = fixtures.map(({ path }) => ({ path, file: `${path.slice(1)}.html` }));
-  for (const [index, { path, name, body, expected }] of fixtures.entries()) {
+  for (const { path, name, body, expected } of fixtures) {
     const file = `${path.slice(1)}.html`;
     await Bun.write(join(project, "site", file), fixturePage(body));
     const plan = { site: "site", routes: [{ path, file }] };
@@ -244,7 +312,7 @@ async function checkKeyboard() {
     const reported = expected.exit === 0
       ? clean
       : `route ${JSON.stringify(path)}, rule ${JSON.stringify(expected.rule)}, element ${JSON.stringify(expected.element)}`;
-    await Bun.write(config, JSON.stringify(index % 2 === 0 ? plan : { ...plan, keyboard: true }));
+    await Bun.write(config, JSON.stringify(plan));
     const enabled = await browserCase(name, [], expected.exit, "stdout", reported);
     equal(enabled.stdout, `mantis-browser: ${reported}\n`);
     await Bun.write(config, JSON.stringify({ ...plan, keyboard: false }));
@@ -253,7 +321,7 @@ async function checkKeyboard() {
   }
 
   const plan = { site: "site", routes };
-  await Bun.write(config, JSON.stringify({ ...plan, keyboard: { exclude: ["#unreachable", "#no-ring", "#trap"] } }));
+  await Bun.write(config, JSON.stringify({ ...plan, keyboard: { exclude: ["#unreachable", "#nested-unreachable", "#no-ring", "#trap"] } }));
   await browserCase("selectors suppress matching findings across routes without excluding routes", [], 0, "stdout",
     `checked routes: ${routes.map(({ path }) => JSON.stringify(path)).join(", ")}`);
 

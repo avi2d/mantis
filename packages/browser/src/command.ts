@@ -32,7 +32,7 @@ function readArgs(args: readonly string[]) {
   }
 }
 
-type KeyboardPlan = boolean | { readonly exclude?: readonly string[] };
+type KeyboardPlan = false | { readonly exclude?: readonly string[] };
 
 type Plan = {
   readonly site: string;
@@ -70,7 +70,7 @@ function isRouteEntry(value: unknown): value is Route {
 }
 
 function isKeyboardPlan(value: unknown): value is KeyboardPlan {
-  if (typeof value === "boolean") return true;
+  if (value === false) return true;
   if (!isObject(value) || Object.keys(value).some((key) => key !== "exclude")) return false;
   const { exclude } = value;
   return exclude === undefined || (Array.isArray(exclude)
@@ -100,7 +100,7 @@ type CheckResult = CommandResult | { readonly kind: "passed"; readonly report: s
 
 function keyboardExclusions(keyboard: KeyboardPlan | undefined): readonly string[] | undefined {
   if (keyboard === false) return undefined;
-  return typeof keyboard === "object" ? keyboard.exclude ?? [] : [];
+  return keyboard?.exclude ?? [];
 }
 
 async function run(args: readonly string[], directory: string): Promise<CheckResult> {
