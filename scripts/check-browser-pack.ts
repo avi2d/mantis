@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import { access, chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
+import { excludedTraps, keyboardFixtures, keyboardStyles } from "./browser-keyboard-fixtures";
 import { packBrowser } from "./pack-browser";
 
 const root = realpathSync(Bun.fileURLToPath(new URL("../", import.meta.url)));
@@ -157,7 +158,10 @@ async function checkChromium() {
     routes: [{ path: "/clean", file: "clean.html" }, { path: "/broken/", file: "unnamed-button.html" }],
   };
   await Bun.write(join(project, "site/style.css"), "main { color: navy; }");
-  await Bun.write(join(project, "site/clean.html"), fixturePage(""));
+  await Bun.write(join(project, "site/clean.html"), fixturePage(`<button>Start</button>
+    <script>document.addEventListener("keydown", (event) => {
+      if (event.key === "Tab") document.body.setAttribute("data-tabbed", "");
+    });</script>`));
   await Bun.write(join(project, "site/unnamed-button.html"), fixturePage('<button id="nameless"></button>'));
   await Bun.write(config, JSON.stringify(plan));
 
@@ -181,13 +185,14 @@ export const checks: Checks = async (page) => {
     await page.locator("#nameless").evaluate((button) => button.remove());
     return [];
   }
+  if (await page.locator("[data-tabbed]").count()) throw new Error("Tab reached the page before the hook");
   const color = await page.locator("main").evaluate((main) => getComputedStyle(main).color);
   if (color !== "rgb(0, 0, 128)") throw new Error("Static stylesheet did not load");
   return [{ rule: "fixture-heading", element: "h1", message: "Fixture hook finding" }];
 };
 `);
   await Bun.write(config, JSON.stringify({ ...plan, hooks: "./hooks.ts" }));
-  await browserCase("unsharded check runs the hook after axe without dropping either finding", [], 1, "stdout", [
+  await browserCase("unsharded check runs the hook after axe and before Tab without dropping either finding", [], 1, "stdout", [
     'route "/clean", rule "fixture-heading", element "h1"',
     violation,
   ]);
@@ -196,115 +201,10 @@ export const checks: Checks = async (page) => {
 
 async function checkKeyboard() {
   const config = join(project, "mantis.browser.json");
-  const stylesheet = join(project, "site/style.css");
-  await Bun.write(stylesheet, `
-    #shadow:focus-visible { outline: none; box-shadow: 0 0 0 3px navy; }
-    #border { border: 3px solid transparent; }
-    #border:focus-visible { outline: none; border-color: navy; }
-    #no-ring:focus { outline: none; box-shadow: 0 0 0 3px transparent; }
-    .animated { outline: none; border: 3px solid transparent; transition: all 150ms; }
-    #animated-shadow:focus-visible { box-shadow: 0 0 0 3px navy; }
-    #animated-border:focus-visible { border-color: navy; }
-    #animated-outline:focus-visible { outline: 3px solid navy; }
-  `);
+  await Bun.write(join(project, "site/style.css"), keyboardStyles);
 
-  const fixtures = [
-    {
-      path: "/keyboard-clean",
-      name: "native Tab order accepts shadow and border rings without requiring disabled, hidden, or arrow-key controls",
-      body: `<a href="#shadow">Jump to shadow</a>
-        <button id="shadow">Shadow</button><button id="border">Border</button>
-        <label><input type="radio" name="choices" checked> First</label>
-        <label><input type="radio" name="choices"> Second</label>
-        <button disabled>Disabled</button><button hidden>Hidden</button>`,
-      expected: { exit: 0 },
-    },
-    {
-      path: "/keyboard-native-segments",
-      name: "native date and time segments do not trap focus or hide later controls",
-      body: Array.from({ length: 4 }, () => ["date", "time", "datetime-local", "month", "week"]
-        .map((type) => `<label>${type}<input type="${type}"></label>`).join(""))
-        .join("") + "<button>After segmented inputs</button>",
-      expected: { exit: 0 },
-    },
-    {
-      path: "/keyboard-closed-shadow",
-      name: "closed shadow internal Tab stops do not trap the main document",
-      body: `<button>Before</button><keyboard-widget></keyboard-widget><button>After</button>
-        <script>customElements.define("keyboard-widget", class extends HTMLElement {
-          constructor() {
-            super();
-            this.attachShadow({ mode: "closed" }).innerHTML = "<button>First</button><button>Second</button>";
-          }
-        });</script>`,
-      expected: { exit: 0 },
-    },
-    {
-      path: "/keyboard-transitions",
-      name: "animated outline shadow and border rings are not reported missing",
-      body: `<button class="animated" id="animated-shadow" autofocus>Shadow</button>
-        <button class="animated" id="animated-border">Border</button>
-        <button class="animated" id="animated-outline">Outline</button>`,
-      expected: { exit: 0 },
-    },
-    {
-      path: "/keyboard-many-links",
-      name: "more than 250 reachable links are not reported unreachable",
-      body: Array.from({ length: 260 }, (_, index) => `<a href="#" id="link-${index}">Link ${index}</a>`).join(" "),
-      expected: { exit: 0 },
-    },
-    {
-      path: "/keyboard-roving-tabs",
-      name: "inactive tabs are not required in the Tab order of a reachable tablist",
-      body: `<div role="tablist" aria-label="Sections">
-        <button role="tab" aria-selected="true">First</button>
-        <button role="tab" aria-selected="false" tabindex="-1">Second</button>
-      </div>`,
-      expected: { exit: 0 },
-    },
-    {
-      path: "/keyboard-roving-widgets",
-      name: "inactive items across composite roles do not require separate Tab stops",
-      body: `<div role="toolbar" aria-label="Tools"><button>First</button><button tabindex="-01">Second</button></div>
-        <div role="menu" aria-label="Menu"><button role="menuitem">First</button><button role="menuitem" tabindex="-1">Second</button></div>
-        <div role="menubar" aria-label="Menu bar"><button role="menuitem">First</button><button role="menuitem" tabindex="-1">Second</button></div>
-        <div role="listbox" aria-label="Options"><button role="option" aria-selected="true">First</button><button role="option" aria-selected="false" tabindex="-1">Second</button></div>
-        <div role="radiogroup" aria-label="Choices"><button role="radio" aria-checked="true">First</button><button role="radio" aria-checked="false" tabindex="-1">Second</button></div>
-        <div role="grid" aria-label="Grid"><div role="row"><div role="gridcell"><button>First</button><button tabindex="-1">Second</button></div></div></div>
-        <div role="tree" aria-label="Tree"><button role="treeitem">First</button><button role="treeitem" tabindex="-1">Second</button></div>
-        <div role="treegrid" aria-label="Tree grid"><div role="row"><div role="gridcell"><button>First</button><button tabindex="-1">Second</button></div></div></div>`,
-      expected: { exit: 0 },
-    },
-    {
-      path: "/keyboard-nested-widget",
-      name: "a reachable outer toolbar does not exempt an unreachable nested toolbar",
-      body: `<div role="toolbar" aria-label="Outer"><button>Reachable</button>
-        <div role="toolbar" aria-label="Inner"><button id="nested-unreachable" tabindex="-1">Unreachable</button></div>
-      </div>`,
-      expected: { exit: 1, rule: "keyboard-unreachable", element: "#nested-unreachable" },
-    },
-    {
-      path: "/keyboard-unreachable",
-      name: "native button with negative tabindex is not ignored",
-      body: '<button id="unreachable" tabindex="-1">Unreachable</button>',
-      expected: { exit: 1, rule: "keyboard-unreachable", element: "#unreachable" },
-    },
-    {
-      path: "/keyboard-no-indicator",
-      name: "transparent shadow does not replace a removed outline",
-      body: '<button id="no-ring">No ring</button>',
-      expected: { exit: 1, rule: "keyboard-no-focus-indicator", element: "#no-ring" },
-    },
-    {
-      path: "/keyboard-trap",
-      name: "Tab remaining on the same button is not treated as a normal wrap",
-      body: `<button id="trap" onkeydown="if (event.key === 'Tab') event.preventDefault()">Trap</button>`,
-      expected: { exit: 1, rule: "keyboard-trap", element: "#trap" },
-    },
-  ] as const;
-
-  const routes = fixtures.map(({ path }) => ({ path, file: `${path.slice(1)}.html` }));
-  for (const { path, name, body, expected } of fixtures) {
+  const routes = keyboardFixtures.map(({ path }) => ({ path, file: `${path.slice(1)}.html` }));
+  for (const { path, name, body, expected } of keyboardFixtures) {
     const file = `${path.slice(1)}.html`;
     await Bun.write(join(project, "site", file), fixturePage(body));
     const plan = { site: "site", routes: [{ path, file }] };
@@ -325,30 +225,6 @@ async function checkKeyboard() {
   await browserCase("selectors suppress matching findings across routes without excluding routes", [], 0, "stdout",
     `checked routes: ${routes.map(({ path }) => JSON.stringify(path)).join(", ")}`);
 
-  const excludedTraps = [
-    {
-      path: "/keyboard-excluded-button",
-      name: "an excluded stationary button does not report later controls unreachable",
-      body: `<button id="excluded-trap" onkeydown="if (event.key === 'Tab') event.preventDefault()">Trap</button>`,
-    },
-    {
-      path: "/keyboard-excluded-editor",
-      name: "an excluded Tab-handling editor does not report later controls unreachable",
-      body: `<label>Editor<textarea id="excluded-trap" onkeydown="if (event.key === 'Tab') event.preventDefault()"></textarea></label>`,
-    },
-    {
-      path: "/keyboard-excluded-shadow",
-      name: "an excluded closed-shadow host does not report later controls unreachable",
-      body: `<keyboard-widget id="excluded-trap"></keyboard-widget>
-        <script>customElements.define("keyboard-widget", class extends HTMLElement {
-          constructor() {
-            super();
-            this.attachShadow({ mode: "closed" }).innerHTML = Array.from({ length: 12 },
-              (_, index) => "<button>Stop " + index + "</button>").join("");
-          }
-        });</script>`,
-    },
-  ];
   for (const { path, name, body } of excludedTraps) {
     const file = `${path.slice(1)}.html`;
     await Bun.write(join(project, "site", file), fixturePage(`<button>Before</button>${body}<button>After</button>`));

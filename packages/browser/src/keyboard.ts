@@ -1,7 +1,66 @@
-import type { Page } from "playwright-core";
+import type { JSHandle, Page } from "playwright-core";
 import type { HookFinding } from "./hooks";
 
-function startKeyboardScan(selectors: readonly string[]) {
+function buildFocusMarks() {
+  function isTransparent(color: string) {
+    return color === "transparent" || /^(?:rgba|hsla)\(.*?,\s*0(?:\.0+)?%?\)$/.test(color)
+      || /\/\s*0(?:\.0+)?%?\)$/.test(color);
+  }
+
+  function stroke(style: string, width: string, color: string) {
+    return style !== "none" && style !== "hidden" && Number.parseFloat(width) > 0 && !isTransparent(color)
+      ? `${style} ${width} ${color}`
+      : "";
+  }
+
+  function strokes(css: CSSStyleDeclaration) {
+    const shadows = css.boxShadow.match(/(?:\([^)]*\)|[^,()])+/g) ?? [];
+    const visibleShadows = shadows.filter((shadow) => {
+      const color = shadow.match(/[\w-]+\([^)]*\)/)?.[0] ?? "";
+      const lengths = shadow.replace(color, "").match(/-?[\d.]+px/g) ?? [];
+      return !isTransparent(color) && lengths.some((length) => Number.parseFloat(length) !== 0);
+    });
+    return [
+      stroke(css.outlineStyle, css.outlineWidth, css.outlineColor),
+      visibleShadows.join(","),
+      stroke(css.borderTopStyle, css.borderTopWidth, css.borderTopColor),
+      stroke(css.borderRightStyle, css.borderRightWidth, css.borderRightColor),
+      stroke(css.borderBottomStyle, css.borderBottomWidth, css.borderBottomColor),
+      stroke(css.borderLeftStyle, css.borderLeftWidth, css.borderLeftColor),
+    ];
+  }
+
+  function pseudoStrokes(element: Element, pseudo: "::before" | "::after") {
+    const css = getComputedStyle(element, pseudo);
+    if (css.content === "none" || css.content === "normal" || css.display === "none"
+      || css.visibility !== "visible" || Number(css.opacity) === 0) return "";
+    const marks = strokes(css);
+    return marks.some((mark) => mark !== "") ? marks.join("|") : "";
+  }
+
+  function focusMarks(element: Element) {
+    for (const animation of element.getAnimations()) {
+      const end = animation.effect?.getComputedTiming().endTime;
+      if (typeof end === "number" && Number.isFinite(end) && animation.playbackRate !== 0) animation.finish();
+    }
+    const css = getComputedStyle(element);
+    return [
+      ...strokes(css),
+      isTransparent(css.backgroundColor) ? "" : css.backgroundColor,
+      isTransparent(css.color) ? "" : css.color,
+      css.textDecorationLine === "none" ? "" : css.textDecorationLine,
+      pseudoStrokes(element, "::before"),
+      pseudoStrokes(element, "::after"),
+    ];
+  }
+
+  return focusMarks;
+}
+
+function startKeyboardScan({ selectors, focusMarks }: {
+  selectors: readonly string[];
+  focusMarks: ReturnType<typeof buildFocusMarks>;
+}) {
   const maxStationaryTabs = 10;
   const excluded = new Set<Element>();
   try {
@@ -19,39 +78,6 @@ function startKeyboardScan(selectors: readonly string[]) {
     if (parent === null) return element.localName;
     const siblings = Array.from(parent.children).filter((child) => child.localName === element.localName);
     return `${describe(parent)} > ${element.localName}:nth-of-type(${siblings.indexOf(element) + 1})`;
-  }
-
-  function isTransparent(color: string) {
-    return color === "transparent" || /^(?:rgba|hsla)\(.*?,\s*0(?:\.0+)?%?\)$/.test(color)
-      || /\/\s*0(?:\.0+)?%?\)$/.test(color);
-  }
-
-  function stroke(style: string, width: string, color: string) {
-    return style !== "none" && style !== "hidden" && Number.parseFloat(width) > 0 && !isTransparent(color)
-      ? `${style} ${width} ${color}`
-      : "";
-  }
-
-  function focusMarks(element: Element) {
-    for (const animation of element.getAnimations()) {
-      const end = animation.effect?.getComputedTiming().endTime;
-      if (typeof end === "number" && Number.isFinite(end) && animation.playbackRate !== 0) animation.finish();
-    }
-    const css = getComputedStyle(element);
-    const shadows = css.boxShadow.match(/(?:\([^)]*\)|[^,()])+/g) ?? [];
-    const visibleShadows = shadows.filter((shadow) => {
-      const color = shadow.match(/[\w-]+\([^)]*\)/)?.[0] ?? "";
-      const lengths = shadow.replace(color, "").match(/-?[\d.]+px/g) ?? [];
-      return !isTransparent(color) && lengths.some((length) => Number.parseFloat(length) !== 0);
-    });
-    return [
-      stroke(css.outlineStyle, css.outlineWidth, css.outlineColor),
-      visibleShadows.join(","),
-      stroke(css.borderTopStyle, css.borderTopWidth, css.borderTopColor),
-      stroke(css.borderRightStyle, css.borderRightWidth, css.borderRightColor),
-      stroke(css.borderBottomStyle, css.borderBottomWidth, css.borderBottomColor),
-      stroke(css.borderLeftStyle, css.borderLeftWidth, css.borderLeftColor),
-    ];
   }
 
   const nativeControls = "a[href], button, input, select, textarea, details > summary:first-of-type";
@@ -158,10 +184,18 @@ type KeyboardResult = { readonly kind: "checked"; readonly findings: readonly Ho
   | { readonly kind: "invalid-selector" };
 
 export async function checkKeyboard(page: Page, selectors: readonly string[]): Promise<KeyboardResult> {
-  const scan = await page.evaluateHandle(startKeyboardScan, selectors);
+  const focusMarks = await page.evaluateHandle(buildFocusMarks);
   try {
-    if (selectors.length > 0 && await scan.evaluate((state) => state === null)) return { kind: "invalid-selector" } as const;
-    const tabBudget = await scan.evaluate((state) => state?.tabBudget ?? 0);
+    return await scanKeyboard(page, await page.evaluateHandle(startKeyboardScan, { selectors, focusMarks }));
+  } finally {
+    await focusMarks.dispose();
+  }
+}
+
+async function scanKeyboard(page: Page, scan: JSHandle<Scan>): Promise<KeyboardResult> {
+  try {
+    const tabBudget = await scan.evaluate((state) => state?.tabBudget);
+    if (tabBudget === undefined) return { kind: "invalid-selector" };
     let completed = false;
     for (let tab = 0; tab < tabBudget; tab++) {
       await page.keyboard.press("Tab");

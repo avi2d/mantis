@@ -65,12 +65,12 @@ async function checkPage(
   const { violations } = await new AxeBuilder({ page }).analyze();
   const findings = violations.flatMap(({ id, help, nodes }) =>
     nodes.map(({ target }) => formatFinding(route, id, JSON.stringify(target), help)));
+  if (checks !== undefined) findings.push(...await checkHook(page, route, checks));
   if (keyboardExclusions !== undefined) {
     const keyboard = await checkKeyboard(page, keyboardExclusions);
     if (keyboard.kind === "invalid-selector") return { kind: "invalid-plan" } as const;
     findings.push(...keyboard.findings.map(({ rule, element }) => formatFinding(route, rule, JSON.stringify(element))));
   }
-  if (checks !== undefined) findings.push(...await checkHook(page, route, checks));
   return { kind: "checked", findings } as const;
 }
 

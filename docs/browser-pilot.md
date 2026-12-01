@@ -57,17 +57,20 @@ An empty shard checks that the declared files exist, but does not start Chromium
 
 ### Keyboard
 
-After axe-core, the keyboard check presses Tab on the same page until focus wraps, remains on one element for ten consecutive presses, or reaches a budget derived from the number of candidate controls.
-The budget allows eleven presses per candidate plus a margin for native controls with internal Tab stops.
+After axe-core and any repository hook, the keyboard check presses Tab on the same page.
+The check stops when focus wraps, stays on one element for ten consecutive presses, or reaches the Tab budget.
+The check sets the Tab budget from the number of candidate controls, with room for native controls with internal Tab stops.
 If the budget runs out, the check does not report unvisited controls as unreachable.
 It checks the main document, not the contents of frames or shadow roots.
-It compares the computed outline, box shadow, and border with and without focus after finishing finite animations.
+After finishing finite animations, the check compares computed styles with and without focus.
+On the focused element, it compares the outline, box shadow, border, background color, text color, and text decoration line.
+On rendered `::before` and `::after` pseudo-elements, it compares the outline, box shadow, and border.
 It does not check focus cues on a different element or confirm what is visible in a screenshot.
 
 | Rule | Finding |
 | --- | --- |
 | `keyboard-unreachable` | Tab did not reach a visible, enabled link, button, form control, or element with a nonnegative `tabindex` during the scan. One Tab stop counts for a native radio group or a composite widget with inactive `tabindex="-1"` items. |
-| `keyboard-no-focus-indicator` | A focused element had no visible change to its outline, box shadow, or border. |
+| `keyboard-no-focus-indicator` | None of the styles checked shows a change that marks focus. |
 | `keyboard-trap` | Ten consecutive Tab presses left focus on the same element. |
 
 Composite widgets are elements with role `tablist`, `toolbar`, `menu`, `menubar`, `listbox`, `radiogroup`, `grid`, `tree`, or `treegrid`.
@@ -82,13 +85,15 @@ To suppress findings on elements that match one or more CSS selectors when the s
 ```
 
 Excluded elements stay in the Tab order.
+If an excluded element keeps focus, the scan stops without checking later controls.
 Browser rejects invalid keyboard settings with the same error as other invalid plan fields.
 Chromium checks CSS selector syntax when it opens a selected route.
 
 ### Hooks
 
 The optional `hooks` field names a script relative to the repository root.
-On each selected route, Chromium loads the page, runs axe-core and the keyboard check, and then calls the script's named `checks` function.
+On each selected route, Chromium loads the page and runs axe-core.
+Browser calls the script's named `checks` function before the keyboard check presses Tab.
 The function receives a Playwright page and returns an array of findings, or an empty array if its checks pass.
 
 ```ts
@@ -115,7 +120,8 @@ export const checks: Checks = async (page) =>
 `bun run check:browser-pack` installs the tarball with npm in a clean consumer outside the workspace.
 The check verifies that npm leaves the browser cache absent and that only `mantis-browser install` fills it.
 It runs the installed bin on a clean page and a page with an unnamed button.
-A hook checks that the stylesheet loads and reports a heading finding.
+A hook checks that the stylesheet loads and that no Tab press has reached the page.
+The hook also reports a heading finding.
 The keyboard fixtures include native date and time segments, closed-shadow controls, animated focus rings, more than 250 links, roving composite widgets, an unreachable nested widget, an unreachable button, a button without a focus indicator, and a Tab trap.
 The check asserts the exit codes, output streams, and reported routes.
 It logs the cold install and check times, including the difference in command time with the keyboard check on and off for each keyboard fixture.
