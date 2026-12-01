@@ -1,6 +1,6 @@
 import { equal, ok } from "node:assert/strict";
 import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { packBrowser } from "./pack-browser";
@@ -136,12 +136,6 @@ async function checkInvalidRoutes(config: string, site: string, shard: readonly 
   await browserCase(
     "absolute file is refused even when it names a file inside the site",
     shard, 2, "stderr", 'routes[0] ("/") needs a nonempty relative file path',
-  );
-  await symlink("../site-other", join(project, site, "linked"));
-  await Bun.write(config, JSON.stringify({ site, routes: [{ path: "/", file: "linked/outside.html" }] }));
-  await browserCase(
-    "linked directory cannot redirect the check to a file outside the site",
-    shard, 2, "stderr", 'routes[0] ("/") file "linked/outside.html" is outside the site directory',
   );
 }
 

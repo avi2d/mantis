@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { realpathSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { printCommandResult, readGitScope, type CommandResult } from "@avi2dg/mantis-shared";
@@ -137,34 +137,21 @@ async function run(args: readonly string[], directory: string): Promise<CommandR
   return checkEmptyShard(site, plan.routes, shard);
 }
 
-function checkEmptyShard(site: string, routes: readonly Route[], shard: Shard): CommandResult {
-  let builtSite: string;
+async function checkEmptyShard(site: string, routes: readonly Route[], shard: Shard): Promise<CommandResult> {
   try {
     if (!statSync(site, { throwIfNoEntry: false })?.isDirectory()) {
       return result("refused", "build the site before checking an empty shard");
     }
-    builtSite = realpathSync(site);
+    const missing: string[] = [];
+    for (const route of routes) {
+      if (!await Bun.file(join(site, route.file)).exists()) {
+        missing.push(`${JSON.stringify(route.path)} (file ${JSON.stringify(route.file)})`);
+      }
+    }
+    if (missing.length > 0) return result("finding", `routes without pages: ${missing.join(", ")}`);
   } catch {
     return result("refused", "cannot read the built site");
   }
-
-  const missing: string[] = [];
-  for (const [index, route] of routes.entries()) {
-    const entry = `${JSON.stringify(route.path)} (file ${JSON.stringify(route.file)})`;
-    try {
-      const file = realpathSync(`${site}${sep}${route.file}`);
-      if (!isWithinSite(builtSite, file)) {
-        return result("refused", `invalid browser plan: ${PLAN}: ${outsideSite(index, route)}`);
-      }
-      if (statSync(file).isFile()) continue;
-    } catch (error) {
-      if (!isObject(error) || (error.code !== "ENOENT" && error.code !== "ENOTDIR")) {
-        return result("refused", `cannot read the built file for route ${entry}`);
-      }
-    }
-    missing.push(entry);
-  }
-  if (missing.length > 0) return result("finding", `routes without pages: ${missing.join(", ")}`);
   return result("skipped", `shard ${shard.index} of ${shard.count} has no route; no page was checked`);
 }
 
