@@ -90,6 +90,38 @@ If an excluded element keeps focus, the scan stops without checking later contro
 Browser rejects invalid keyboard settings with the same error as other invalid plan fields.
 Chromium checks CSS selector syntax when it opens a selected route.
 
+### Contrast
+
+The contrast check decides text that axe-core leaves undecided.
+Axe-core reports plain text on a flat background as a violation.
+It leaves text over a background image, a gradient, a rendered pseudo-element, or a covering element as incomplete.
+The check screenshots the element box on the same page and samples the rendered background pixels behind the glyphs.
+It compares the median background color with the computed text color through the WCAG 2 contrast ratio.
+Normal text fails below 4.5 to 1.
+Large text fails below 3 to 1.
+Large means 24 pixels or larger, or bold text at 18.66 pixels or larger.
+A case the screenshot cannot decide is reported as undecided.
+Undecided exits 1 like any other finding.
+The check also measures text in the focused state of each element the keyboard check reaches.
+It uses the same Tab walk instead of a second one, and it runs only when the keyboard check runs.
+
+| Rule | Finding |
+| --- | --- |
+| `contrast` | Rendered text contrast sits below its threshold, and the report names the ratio and the threshold, as in `contrast 3.54:1 below 4.50:1`. |
+| `contrast-undecided` | The rendered page yielded no background sample to decide the text. |
+
+If `contrast` is absent, the check runs on every selected route.
+Set `"contrast": false` to turn off only the contrast check.
+To suppress findings on elements that match one or more CSS selectors, set `contrast.exclude`:
+
+```json
+{ "contrast": { "exclude": ["#hero", ".badge"] } }
+```
+
+Excluded elements are skipped in both the resting and the focused measurement.
+Browser rejects invalid contrast settings with the same error as other invalid plan fields.
+Chromium checks CSS selector syntax when it opens a selected route.
+
 ### Hooks
 
 The optional `hooks` field names a script relative to the repository root.
@@ -112,7 +144,7 @@ export const checks: Checks = async (page) =>
 | --- | --- | --- |
 | Clean run | 0 | Standard output names the routes checked. |
 | Docs-only skip or empty shard | 0 | Standard output says that no page was checked. |
-| Axe violation, keyboard finding, or hook finding | 1 | Standard output names the route, rule, and element. A thrown hook reports rule `hook` and element `document`. |
+| Axe violation, keyboard finding, contrast finding, or hook finding | 1 | Standard output names the route, rule, and element. A thrown hook reports rule `hook` and element `document`. A contrast finding also names the measured ratio and its threshold. |
 | Missing declared file | 1 | Standard output names the route and the declared file. |
 | Setup or config error | 2 | Standard error names the problem. Examples include missing Chromium, an invalid plan, and a hook without a named `checks` function. |
 
@@ -130,6 +162,9 @@ They also check that Tab stops inside frames and open shadow roots do not hide l
 The check asserts the exit codes, output streams, and reported routes.
 It logs the cold install and check times.
 For each keyboard fixture, it also logs the command time difference with the keyboard check on and off.
+The contrast fixtures cover a clean page, low contrast text over a background image, low contrast text over a gradient, and low contrast text in the focused state.
+They also cover a passing page with high contrast text over an image and a gradient.
+For each contrast fixture, the check logs the command time difference with the contrast check on and off.
 These assertions do not depend on Checks or the adapter comparison.
 
 The Linux `static` job runs the pack check through `bun run build`.

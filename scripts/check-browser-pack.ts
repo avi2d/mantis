@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import { access, chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
+import { contrastFixtures, contrastStyles } from "./browser-contrast-fixtures";
 import { excludedTraps, keyboardFixtures, keyboardStyles } from "./browser-keyboard-fixtures";
 import { packBrowser } from "./pack-browser";
 
@@ -243,6 +244,58 @@ async function checkKeyboard() {
   await rm(config);
 }
 
+async function checkContrast() {
+  const config = join(project, "mantis.browser.json");
+  await Bun.write(join(project, "site/style.css"), contrastStyles);
+
+  const routes = contrastFixtures.map(({ path }) => ({ path, file: `${path.slice(1)}.html` }));
+  for (const { path, name, body, expected } of contrastFixtures) {
+    const plan = { site: "site", routes: [{ path, file: `${path.slice(1)}.html` }] };
+    await Bun.write(join(project, "site", `${path.slice(1)}.html`), fixturePage(body));
+    const clean = `checked routes: ${JSON.stringify(path)}`;
+    const reported = expected.exit === 0
+      ? clean
+      : `route ${JSON.stringify(path)}, rule ${JSON.stringify(expected.rule)}, element ${JSON.stringify(expected.element)}`;
+    await Bun.write(config, JSON.stringify(plan));
+    const enabled = await browserCase(name, [], expected.exit, "stdout", reported);
+    if (expected.exit === 0) equal(enabled.stdout, `mantis-browser: ${reported}\n`);
+    await Bun.write(config, JSON.stringify({ ...plan, contrast: false }));
+    const disabled = await browserCase(`contrast off runs other checks on ${path}`, [], 0, "stdout", clean);
+    console.log(`Contrast timing ${path}: enabled ${enabled.elapsed} ms, disabled ${disabled.elapsed} ms, added ${enabled.elapsed - disabled.elapsed} ms`);
+  }
+
+  const plan = { site: "site", routes };
+  await Bun.write(config, JSON.stringify({
+    ...plan, contrast: { exclude: ["#contrast-image-low", "#contrast-gradient-low", "#contrast-focus-low"] },
+  }));
+  await browserCase("selectors suppress matching contrast findings without excluding routes", [], 0, "stdout",
+    `checked routes: ${routes.map(({ path }) => JSON.stringify(path)).join(", ")}`);
+
+  await Bun.write(config, JSON.stringify({
+    site: "site",
+    routes: [{ path: "/contrast-focus", file: "contrast-focus.html" }],
+    keyboard: false,
+  }));
+  await browserCase("contrast without the keyboard walk does not report focused text", [], 0, "stdout",
+    'checked routes: "/contrast-focus"');
+
+  const shard = ["--shard=2/2"];
+  const single = { site: "site", routes: routes.slice(0, 1) };
+  for (const contrast of [true, "on", null, { extra: true }, { exclude: "#target" }, { exclude: [3] }, { exclude: [" "] }]) {
+    await Bun.write(config, JSON.stringify({ ...single, contrast }));
+    const { stderr } = await browserCase(
+      `malformed contrast plan ${JSON.stringify(contrast)} refuses instead of skipping an empty shard`,
+      shard, 2, "stderr", "invalid browser plan",
+    );
+    equal(stderr, "mantis-browser: invalid browser plan: mantis.browser.json\n");
+  }
+  await Bun.write(config, JSON.stringify({ ...plan, contrast: { exclude: ["["] } }));
+  const { stderr } = await browserCase("invalid contrast selector refuses instead of checking without exclusions", [], 2, "stderr",
+    "invalid browser plan");
+  equal(stderr, "mantis-browser: invalid browser plan: mantis.browser.json\n");
+  await rm(config);
+}
+
 async function checkInvalidRoutes(config: string, site: string, shard: readonly string[]) {
   const invalid = "mantis-browser: invalid browser plan: mantis.browser.json";
   await Bun.write(config, JSON.stringify({ site, routes: [{ path: "/" }] }));
@@ -340,6 +393,7 @@ try {
   await checkDocsScope();
   await checkChromium();
   await checkKeyboard();
+  await checkContrast();
 } catch (error) {
   if (!stop.signal.aborted) throw error;
 } finally {
