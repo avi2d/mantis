@@ -180,7 +180,7 @@ function medianBackground(pixels: Uint8Array, foreground: readonly [number, numb
   const blue: number[] = [];
   let foregroundPixels = 0;
   for (let at = 0; at < pixels.length; at += 4) {
-    if (Math.max(Math.abs(pixels[at] - foreground[0]), Math.abs(pixels[at + 1] - foreground[1]), Math.abs(pixels[at + 2] - foreground[2])) <= 16) {
+    if (Math.max(Math.abs(pixels[at] - foreground[0]), Math.abs(pixels[at + 1] - foreground[1]), Math.abs(pixels[at + 2] - foreground[2])) <= 64) {
       foregroundPixels += 1;
       continue;
     }
@@ -188,7 +188,7 @@ function medianBackground(pixels: Uint8Array, foreground: readonly [number, numb
     green.push(pixels[at + 1]);
     blue.push(pixels[at + 2]);
   }
-  if (red.length < 10 || foregroundPixels * 200 < pixels.length / 4) return undefined;
+  if (red.length < 10 || foregroundPixels * 2000 < pixels.length / 4) return undefined;
   const middle = (values: readonly number[]) => {
     const sorted = [...values].sort((a, b) => a - b);
     return sorted[Math.floor(sorted.length / 2)];
