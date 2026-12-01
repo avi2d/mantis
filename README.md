@@ -27,10 +27,6 @@ Run the checks from the workspace root:
 - Run `bun run check:browser-pack` to import packed Browser and check its installed command against the pilot requirements.
 - Run `bun run check:browser-adapters` to print a report-only comparison of the installed Browser commands.
 
-The generated CI static job runs `check:browser-pack` and `check:checks-contract` through `bun run build`.
-The adapter comparison is not a CI gate.
-None of these commands publishes a package or starts a browser.
-
 ## Where things are
 
 | Path | What it holds |

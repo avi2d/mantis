@@ -53,7 +53,7 @@ async function browserCase(name: string, args: readonly string[], exit: 0 | 1 | 
   ok(report.startsWith("mantis-browser:"), `${name}: missing command prefix\n${report}`);
   ok(report.includes(expected), `${name}: missing ${JSON.stringify(expected)}\n${report}`);
   equal(result[stream === "stdout" ? "stderr" : "stdout"], "", `${name}: unexpected output stream`);
-  console.log(`PASS packed Mantis: ${name} (exit ${exit}, ${stream})\n${report.trimEnd()}`);
+  console.log(`PASS packed Mantis: ${name} (exit ${result.exit}, ${stream})\n${report.trimEnd()}`);
 }
 
 function git(...args: string[]) {
@@ -63,18 +63,24 @@ function git(...args: string[]) {
   ], project);
 }
 
-async function checkInstalledImport(archive: string) {
+async function checkStandaloneInstall(archive: string) {
   await Bun.write(join(consumer, "package.json"), JSON.stringify({ name: "mantis-browser-pack-consumer", private: true }));
   await command([process.execPath, "add", "--ignore-scripts", archive], consumer);
   const packageName = "@avi2dg/mantis-browser";
+  const tree = await command([process.execPath, "pm", "ls", "--all"], consumer);
+  const [, ...packages] = tree.split("\n");
+  equal(packages.join("\n"), `└── ${packageName}@${archive}`, "Installed dependency tree contains more than the Browser tarball");
+  console.log(tree);
+
+  const installed = join(realpathSync(consumer), "node_modules", packageName);
+  ok(realpathSync(bin).startsWith(installed + sep), "Browser bin resolves outside the consumer's installed package");
   const specifier = JSON.stringify(packageName);
   const resolved = "resolved-entry.txt";
   await Bun.write(join(consumer, "import.ts"), `import ${specifier};\nawait Bun.write(${JSON.stringify(resolved)}, import.meta.resolve(${specifier}));\n`);
   await command([process.execPath, "--no-install", "import.ts"], consumer);
   const entry = realpathSync(Bun.fileURLToPath(new URL(await Bun.file(join(consumer, resolved)).text())));
-  const installed = join(realpathSync(consumer), "node_modules", packageName);
-  ok(entry.startsWith(installed + sep), "Browser resolved outside the consumer's installed package");
-  console.log(`Imported ${packageName} from its tarball in an outside-workspace consumer.`);
+  ok(entry.startsWith(installed + sep), "Browser import resolves outside the consumer's installed package");
+  console.log(`Browser bin and import resolve to ${packageName} in the scratch consumer.`);
 }
 
 async function checkPlan() {
@@ -205,7 +211,7 @@ try {
   const archive = join(scratch, "browser.tgz");
   await packBrowser(archive, stop.signal);
   await mkdir(consumer);
-  await checkInstalledImport(archive);
+  await checkStandaloneInstall(archive);
   await checkPlan();
   await checkDocsScope();
 } catch (error) {
