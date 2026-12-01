@@ -13,8 +13,8 @@ export const motionFixtures = [
   },
   {
     path: "/motion-focus",
-    name: "focus transform transition keeps moving under reduce",
-    body: `<style>#motion-panel { width: 40px; height: 40px; background: navy; transition: transform 5000ms linear; } #motion-wrap:focus-within #motion-panel { transform: translateX(40px); }</style><div id="motion-wrap"><button>One</button><button>Two</button><button>Three</button><button>Four</button><button>Five</button><button>Six</button><div id="motion-panel" aria-hidden="true"></div></div>`,
+    name: "middle focus transition is not missed after it finishes",
+    body: `<style>#motion-panel { margin-right: 50px; transition: transform 200ms linear; } #motion-panel:focus { transform: translateX(40px); }</style><button>Before</button><button id="motion-panel">Move</button>${Array.from({ length: 30 }, (_, index) => `<button>After ${index + 1}</button>`).join("")}`,
     expected: { exit: 1, rule: "motion", element: "#motion-panel" },
   },
   {
@@ -23,6 +23,12 @@ export const motionFixtures = [
     body: `<style>#motion-slide { width: 40px; height: 40px; background: navy; animation: motion-glide 2s ease-in-out infinite; } @keyframes motion-glide { 0% { transform: translateX(0); } 50% { transform: translateX(40px); } 100% { transform: translateX(0); } }</style><div id="motion-slide" aria-hidden="true"></div><button>Start</button>`,
     expected: { exit: 1, rule: "motion", element: "#motion-slide" },
   },
+  ...[1, Infinity].map((iterations) => ({
+    path: iterations === 1 ? "/motion-scroll" : "/motion-scroll-infinite",
+    name: `scroll progress is not reported as milliseconds with ${iterations} iterations`,
+    body: `<style>#scrollport { height: 100px; overflow: auto; } #motion-scroll { height: 400px; background: navy; animation: motion-reveal linear both; animation-iteration-count: ${iterations === Infinity ? "infinite" : iterations}; animation-timeline: scroll(); } @keyframes motion-reveal { from { transform: translateY(40px); } }</style><div id="scrollport" tabindex="0" role="region" aria-label="Scroll"><div id="motion-scroll" aria-hidden="true"></div></div><button>Start</button><script>document.getElementById("scrollport").scrollTop = 100;</script>`,
+    expected: { exit: 0 },
+  } as const)),
   {
     path: "/motion-fade",
     name: "opacity-only fade passes",

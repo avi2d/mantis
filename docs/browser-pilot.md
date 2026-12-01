@@ -124,17 +124,16 @@ Chromium checks CSS selector syntax when it opens a selected route.
 
 ### Motion
 
-The motion check runs on the same page after load and after the keyboard walk.
+The motion check runs on the same page after load and during the keyboard walk.
 Chromium opens each route with the reduced motion preference set to reduce.
-The check reads running animations and transitions through document.getAnimations.
-The first read happens after load.
-The second read happens after the keyboard walk finishes.
+After load, the check reads running animations and transitions through `document.getAnimations()`.
+After each Tab press, it reads the focused element's animations before focus-indicator measurement can finish finite animations.
 The walk supplies the focus changes and the check performs no second Tab pass.
+With `"keyboard": false`, focus motion is not checked.
 A finding is an animation or transition that still moves content under reduce.
 Motion covers transform, translate, rotate, scale, offset, and box position and size.
 Box position and size covers left, right, top, bottom, inset, width, height, and min and max width and height.
 The check reports motion when active duration exceeds 50 milliseconds or when repetition never ends.
-The 50 millisecond limit comes from the pack fixtures.
 Opacity and colour changes never fail.
 Each finding names the route, the element, the animated property, and the duration.
 The duration reads as milliseconds or as infinite.
@@ -147,7 +146,7 @@ To suppress findings on elements that match one or more CSS selectors, set motio
 ```json
 { "motion": { "exclude": ["#spinner", ".slide"] } }
 ```
-Excluded elements are skipped in both reads.
+Excluded elements are skipped in the load read and each focus read.
 Browser rejects invalid motion settings with the same error as other invalid plan fields.
 Chromium checks CSS selector syntax when it opens a selected route.
 
@@ -194,8 +193,8 @@ For each keyboard fixture, it also logs the command time difference with the key
 The contrast fixtures cover a clean page, low contrast text over a background image, low contrast text over a gradient, low contrast text in the focused state, and text the check reports as undecided.
 They also cover a passing page with high contrast text over an image and a gradient.
 For each contrast fixture, the check logs the command time difference with the contrast check on and off.
-The motion fixtures cover a clean page with a reduce media query, an infinite spinner transform, a focus transform transition, and a looping slide transform.
-They also cover an opacity only fade that passes.
+The motion fixtures cover a clean page with a reduce media query, an infinite spinner transform, a middle control's 200 millisecond focus transition, and a looping slide transform.
+They also cover an opacity only fade and scroll driven animations that pass.
 The failing fixtures name the route, the element, the animated property, and the duration.
 For each motion fixture, the check logs the command time difference with the motion check on and off.
 These assertions do not depend on Checks or the adapter comparison.

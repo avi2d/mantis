@@ -186,16 +186,20 @@ type KeyboardResult = { readonly kind: "checked"; readonly findings: readonly Ho
 
 export type FocusVisitor = (descriptor: string | null) => Promise<void>;
 
-export async function checkKeyboard(page: Page, selectors: readonly string[], visitor?: FocusVisitor): Promise<KeyboardResult> {
+export async function checkKeyboard(
+  page: Page, selectors: readonly string[], visitor?: FocusVisitor, beforeFocusMeasurement?: () => Promise<void>,
+): Promise<KeyboardResult> {
   const focusMarks = await page.evaluateHandle(buildFocusMarks);
   try {
-    return await scanKeyboard(page, await page.evaluateHandle(startKeyboardScan, { selectors, focusMarks }), visitor);
+    return await scanKeyboard(page, await page.evaluateHandle(startKeyboardScan, { selectors, focusMarks }), visitor, beforeFocusMeasurement);
   } finally {
     await focusMarks.dispose();
   }
 }
 
-async function scanKeyboard(page: Page, scan: JSHandle<Scan>, visitor?: FocusVisitor): Promise<KeyboardResult> {
+async function scanKeyboard(
+  page: Page, scan: JSHandle<Scan>, visitor?: FocusVisitor, beforeFocusMeasurement?: () => Promise<void>,
+): Promise<KeyboardResult> {
   try {
     const tabBudget = await scan.evaluate((state) => state?.tabBudget);
     if (tabBudget === undefined) return { kind: "invalid-selector" };
@@ -204,6 +208,7 @@ async function scanKeyboard(page: Page, scan: JSHandle<Scan>, visitor?: FocusVis
     const maxNestedTabs = 1000;
     for (let tab = 0; tab < tabBudget && nestedTabs < maxNestedTabs;) {
       await page.keyboard.press("Tab");
+      await beforeFocusMeasurement?.();
       const outcome = await scan.evaluate(advance);
       if (outcome === "continue" || outcome === "complete") {
         const descriptor = await scan.evaluate((state) => {

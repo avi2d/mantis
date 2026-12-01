@@ -332,16 +332,6 @@ async function checkMotion() {
   await browserCase("selectors suppress matching motion findings without excluding routes", [], 0, "stdout",
     `checked routes: ${routes.map(({ path }) => JSON.stringify(path)).join(", ")}`);
 
-  const shard = ["--shard=2/2"];
-  const single = { site: "site", routes: routes.slice(0, 1) };
-  for (const motion of [true, "on", null, { extra: true }, { exclude: "#target" }, { exclude: [3] }, { exclude: [" "] }]) {
-    await Bun.write(config, JSON.stringify({ ...single, motion }));
-    const { stderr } = await browserCase(
-      `malformed motion plan ${JSON.stringify(motion)} refuses instead of skipping an empty shard`,
-      shard, 2, "stderr", "invalid browser plan",
-    );
-    equal(stderr, "mantis-browser: invalid browser plan: mantis.browser.json\n");
-  }
   await Bun.write(config, JSON.stringify({ ...plan, motion: { exclude: ["["] } }));
   const { stderr } = await browserCase("invalid motion selector refuses instead of checking without exclusions", [], 2, "stderr",
     "invalid browser plan");

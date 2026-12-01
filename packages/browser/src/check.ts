@@ -3,9 +3,10 @@ import { pathToFileURL } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
 import { chromium, type Browser, type Page } from "playwright-core";
 import type { Checks, HookFinding } from "./hooks";
-import { checkIncompleteContrast, createFocusedContrast, validateContrastSelectors } from "./contrast";
+import { checkIncompleteContrast, createFocusedContrast } from "./contrast";
 import { checkKeyboard } from "./keyboard";
-import { collectMotion, validateMotionSelectors } from "./motion";
+import { collectMotion } from "./motion";
+import { validateSelectors } from "./selectors";
 import { serveSite, type BuiltSite, type Route } from "./site";
 
 type UncheckedHook = (...args: Parameters<Checks>) => unknown;
@@ -81,7 +82,7 @@ async function checkPage(
     }
   };
   if (motionExclusions !== undefined) {
-    if (!await validateMotionSelectors(page, motionExclusions)) return { kind: "invalid-plan" } as const;
+    if (!await validateSelectors(page, motionExclusions)) return { kind: "invalid-plan" } as const;
     recordMotion(await collectMotion(page, motionExclusions));
   }
   const { violations, incomplete } = await new AxeBuilder({ page }).analyze();
@@ -90,7 +91,7 @@ async function checkPage(
   if (checks !== undefined) findings.push(...await checkHook(page, route, checks));
   let focused: ReturnType<typeof createFocusedContrast> | undefined;
   if (contrastExclusions !== undefined) {
-    if (!await validateContrastSelectors(page, contrastExclusions)) return { kind: "invalid-plan" } as const;
+    if (!await validateSelectors(page, contrastExclusions)) return { kind: "invalid-plan" } as const;
     const candidates: (readonly (string | readonly string[])[])[] = incomplete.flatMap(({ id, nodes }) =>
       id === "color-contrast" ? nodes.map(({ target }) => target) : []);
     const plain = candidates.filter((target): target is readonly string[] => target.every((part) => typeof part === "string"));
@@ -106,15 +107,15 @@ async function checkPage(
     ]));
   }
   if (keyboardExclusions !== undefined) {
-    const keyboard = await checkKeyboard(page, keyboardExclusions, focused?.visit);
+    const keyboard = await checkKeyboard(page, keyboardExclusions, focused?.visit,
+      motionExclusions === undefined ? undefined : async () => {
+        recordMotion(await collectMotion(page, motionExclusions, "focus"));
+      });
     if (keyboard.kind === "invalid-selector") return { kind: "invalid-plan" } as const;
     findings.push(...keyboard.findings.map(({ rule, element }) => formatFinding(route, rule, JSON.stringify(element))));
     findings.push(...(focused?.findings ?? []).map(({ rule, target, message }) => formatFinding(route, rule, JSON.stringify(target), message)));
   }
-  if (motionExclusions !== undefined) {
-    recordMotion(await collectMotion(page, motionExclusions));
-    findings.push(...motionReports);
-  }
+  findings.push(...motionReports);
   return { kind: "checked", findings } as const;
 }
 

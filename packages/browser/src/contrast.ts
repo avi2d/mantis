@@ -259,18 +259,6 @@ function formatDecision(ratio: number, threshold: number) {
   return `contrast ${ratio.toFixed(2)}:1 below ${threshold.toFixed(2)}:1`;
 }
 
-export async function validateContrastSelectors(page: Page, selectors: readonly string[]): Promise<boolean> {
-  return page.evaluate((candidates) => {
-    try {
-      for (const selector of candidates) document.querySelectorAll(selector);
-      return true;
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "SyntaxError") return false;
-      throw error;
-    }
-  }, selectors);
-}
-
 async function resolveTarget(page: Page, target: readonly string[]): Promise<ElementHandle | null> {
   let handle: ElementHandle | null = await page.locator(target[0]).first().elementHandle({ timeout: 2000 }).catch(() => null);
   if (handle === null) return null;
