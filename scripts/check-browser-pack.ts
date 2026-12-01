@@ -16,7 +16,7 @@ const scratch = await mkdtemp(join(temp, "mantis-browser-"));
 const consumer = join(scratch, "consumer");
 const project = join(consumer, "project");
 const bin = join(consumer, "node_modules/.bin/mantis-browser");
-const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", NODE_PATH: "" };
+const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 const stop = new AbortController();
 
 function interrupt(code: number) {
@@ -54,12 +54,6 @@ async function browserCase(name: string, args: readonly string[], exit: 0 | 1 | 
   ok(report.includes(expected), `${name}: missing ${JSON.stringify(expected)}\n${report}`);
   equal(result[stream === "stdout" ? "stderr" : "stdout"], "", `${name}: unexpected output stream`);
   console.log(`PASS packed Mantis: ${name} (exit ${result.exit}, ${stream})\n${report.trimEnd()}`);
-}
-
-async function gateCase(name: string, args: readonly string[], exit: 0 | 1) {
-  const gate = await run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", '"$@"', "browser-gate", bin, ...args], project);
-  equal(gate.exit, exit, `${name}\n${gate.stdout}\n${gate.stderr}`);
-  console.log(`PASS installed Browser gate: ${name} (shell exit ${gate.exit})`);
 }
 
 function git(...args: string[]) {
@@ -102,7 +96,6 @@ async function checkPlan() {
   await Bun.write(join(project, "site/about/index.html"), "<!doctype html><title>About</title>");
   await Bun.write(config, JSON.stringify(plan));
   await browserCase("root uses landing.html instead of inferring index.html", shard, 0, "stdout", "no page was checked");
-  await gateCase("present built file does not fail the gate", shard, 0);
   await browserCase("omitting --shard refuses instead of selecting a shard", [], 2, "stderr", "mantis-browser: this pilot does not run browser checks");
   await Bun.write(config, JSON.stringify({ ...plan, routes: [{ path: "/about", file: "about/index.html" }] }));
   await browserCase("/about uses its file instead of treating the route as a file", shard, 0, "stdout", "no page was checked");
@@ -113,7 +106,6 @@ async function checkPlan() {
     "missing declared file fails even when an inferred index.html exists",
     shard, 1, "stdout", 'routes without pages: "/about/" (file "about/declared.html")',
   );
-  await gateCase("missing built file fails the gate instead of passing the job", shard, 1);
   await Bun.write(config, JSON.stringify({ ...plan, routes: [{ path: "/", file: "landing.html/child.html" }] }));
   await browserCase(
     "file below a regular file is reported as missing instead of a site read error",

@@ -64,8 +64,10 @@ The pack check also verifies that unknown flags and a zero shard index are refus
 | No browser plan and no docs-only skip | 2 | Standard error names the missing plan. |
 | Plan names a hook script | 2 | Standard error names the unsupported hook. |
 
-The pack check runs the present and missing route fixtures through Bash with the GitHub Actions step flags.
-The shell must preserve the raw bin exit of 0 for a present file and 1 for a missing file.
+The pack check runs the installed bin directly on the present and missing declared file fixtures and logs each raw exit.
+It asserts exit 0 for a present file and exit 1 for a missing file.
+This shows that the bin returns a failing exit a required CI step would surface.
+No consumer CI job was observed failing on that exit.
 The expected exit 1 passes the pack check.
 The Linux `static` job runs `bun run build`, which runs the pack check and the independent published Checks contract check.
 The `browser-macos` job runs the pack check on macOS.
