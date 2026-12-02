@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, normalize, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { printCommandResult, readGitScope, type CommandResult } from "@avi2dg/mantis-shared";
 import { readSite, routePathname, type Route } from "./site";
+import { isWeightPlan, type WeightBudget } from "./weight";
 
 const PLAN = "mantis.browser.json";
 const INVALID_PLAN = `invalid browser plan: ${PLAN}`;
@@ -41,6 +42,7 @@ type Plan = {
   readonly keyboard?: TogglePlan;
   readonly contrast?: TogglePlan;
   readonly motion?: TogglePlan;
+  readonly weight?: WeightBudget;
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -81,15 +83,16 @@ function isTogglePlan(value: unknown): value is TogglePlan {
 
 function isPlan(value: unknown): value is Plan {
   if (!isObject(value)) return false;
-  const { site, routes, hooks, keyboard, contrast, motion } = value;
-  return Object.keys(value).every((key) => key === "site" || key === "routes" || key === "hooks" || key === "keyboard" || key === "contrast" || key === "motion")
+  const { site, routes, hooks, keyboard, contrast, motion, weight } = value;
+  return Object.keys(value).every((key) => key === "site" || key === "routes" || key === "hooks" || key === "keyboard" || key === "contrast" || key === "motion" || key === "weight")
     && typeof site === "string" && site.length > 0 && !site.includes("\0")
     && Array.isArray(routes) && routes.length > 0 && routes.every(isRouteEntry)
     && new Set(routes.map(({ path }) => routePathname(path))).size === routes.length
     && (hooks === undefined || (typeof hooks === "string" && hooks.length > 0 && !hooks.includes("\0")))
     && (keyboard === undefined || isTogglePlan(keyboard))
     && (contrast === undefined || isTogglePlan(contrast))
-    && (motion === undefined || isTogglePlan(motion));
+    && (motion === undefined || isTogglePlan(motion))
+    && (weight === undefined || isWeightPlan(weight));
 }
 
 function result(kind: CommandResult["kind"], message: string): CommandResult {
@@ -143,6 +146,7 @@ async function run(args: readonly string[], directory: string): Promise<CheckRes
       keyboardExclusions: checkExclusions(plan.keyboard),
       contrastExclusions: checkExclusions(plan.contrast),
       motionExclusions: checkExclusions(plan.motion),
+      weightBudget: plan.weight,
     });
     if (outcome.kind === "invalid-plan") return result("refused", INVALID_PLAN);
     const { findings } = outcome;
