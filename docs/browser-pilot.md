@@ -174,6 +174,24 @@ It cannot separate compression choices from body bytes.
 It cannot see third party requests the served fixture never makes.
 Browser rejects invalid weight settings with the same error as other invalid plan fields.
 
+### Shift
+
+The shift check records the layout shift entries the browser reports for each route.
+It records from navigation until load plus a 500 millisecond settle.
+It ignores shifts right after user input.
+Set `shift` to the maximum score a route may reach.
+```json
+{ "shift": 0.05 }
+```
+If `shift` is absent, the check does not run and adds no time.
+The shift check reads scores before axe-core and the other checks, after the load motion read.
+When both weight and shift are enabled, their settle windows run together.
+A shift finding names the route, the threshold, the measured score, and the elements that moved most.
+The check cannot see shifts after the settle.
+The check cannot see shifts caused by interaction, because it reads before the keyboard walk presses Tab.
+The check runs every route at the browser default viewport, so it cannot see shifts that happen only at other sizes.
+Browser rejects invalid shift settings with the same error as other invalid plan fields.
+
 ### Hooks
 
 The optional `hooks` field names a script relative to the repository root.
@@ -196,7 +214,7 @@ export const checks: Checks = async (page) =>
 | --- | --- | --- |
 | Clean run | 0 | Standard output names the routes checked. |
 | Docs-only skip or empty shard | 0 | Standard output says that no page was checked. |
-| Axe violation, keyboard finding, contrast finding, motion finding, weight finding, or hook finding | 1 | Standard output names the route, rule, and element. A thrown hook reports rule `hook` and element `document`. A contrast finding also names the measured ratio and its threshold. A motion finding also names the animated property and its duration. A weight finding also names the budget, the measured bytes, and the largest resources. |
+| Axe violation, keyboard finding, contrast finding, motion finding, weight finding, shift finding, or hook finding | 1 | Standard output names the route, rule, and element. A thrown hook reports rule `hook` and element `document`. A contrast finding also names the measured ratio and its threshold. A motion finding also names the animated property and its duration. A weight finding also names the budget, the measured bytes, and the largest resources. A shift finding also names the threshold, the measured score, and the elements that moved most. |
 | Missing declared file | 1 | Standard output names the route and the declared file. |
 | Setup or config error | 2 | Standard error names the problem. Examples include missing Chromium, an invalid plan, and a hook without a named `checks` function. |
 
@@ -229,6 +247,10 @@ They also cover a 300 millisecond entrance transform that the motion check still
 Each fixture also runs with no weight budget, which skips the check.
 The failing fixtures name the route, the budget, the measured bytes, and the largest resources.
 For each weight fixture, the check logs the command time difference with the weight check on and off.
+The shift fixtures cover a stable page and a page whose late banner pushes text down.
+The failing fixture names the route, the threshold, the measured score, and the elements that moved most.
+Each fixture also runs with no shift budget, which skips the check.
+For each shift fixture, the check logs the command time difference with the shift check on and off.
 These assertions do not depend on Checks or the adapter comparison.
 
 The Linux `static` job runs the pack check through `bun run build`.
