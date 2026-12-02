@@ -1,4 +1,4 @@
-import { equal, ok } from "node:assert/strict";
+import { deepStrictEqual, equal, ok, rejects } from "node:assert/strict";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { browserCase, fixturePage, project } from "./browser-pack-harness";
@@ -20,14 +20,15 @@ async function checkMissing(): Promise<void> {
   const missing = await browserCase("pages without baselines name the missing files", [], 1, "stdout",
     ["pixel-missing", join("pixel", process.platform)]);
   equal(missing.stdout.trim().split("\n").length, 2);
+  await rejects(platformFiles(), { code: "ENOENT" }, "normal check must not create baselines");
 }
 
 async function checkUpdate(): Promise<void> {
-  const updated = await browserCase("pixel update writes the current platform baselines", ["--pixel-update"], 0, "stdout",
+  await Bun.write(config, JSON.stringify({ site: "site", routes, pixel }));
+  const updated = await browserCase("pixel update writes baselines without leaving stale actual or diff images", ["--pixel-update"], 0, "stdout",
     "checked routes:");
   equal(updated.stdout, "mantis-browser: " + clean + "\n");
-  const baselines = (await platformFiles()).filter((file) => file.endsWith(".png") && !file.includes(".actual") && !file.includes(".diff"));
-  equal(baselines.length, 2);
+  deepStrictEqual((await platformFiles()).sort(), ["pixel-changed@1280x720.png", "pixel-clean@1280x720.png"]);
 }
 
 async function checkClean(): Promise<void> {
@@ -39,22 +40,25 @@ async function checkClean(): Promise<void> {
 }
 
 async function checkChanged(): Promise<void> {
+  const baseline = Bun.file(join(project, "pixel", process.platform, "pixel-changed@1280x720.png"));
+  const before = await baseline.bytes();
   await Bun.write(config, JSON.stringify({ site: "site", routes, pixel }));
   await Bun.write(join(project, "site/pixel-changed.html"),
     fixturePage("<button>Start</button><div style=\"width:400px;height:400px;background:navy\"></div>"));
   const changed = await browserCase("page with a changed block names the route and the viewport", [], 1, "stdout",
     ["route \"/pixel-changed\"", "rule \"pixel\"", "\"1280x720\"", "over threshold 0.01", "share "]);
   equal(changed.stdout.trim().split("\n").length, 1);
+  deepStrictEqual(await baseline.bytes(), before, "normal check must not replace a baseline");
   const outputs = await platformFiles();
   ok(outputs.some((file) => file.endsWith(".actual.png")), "changed page writes the actual image\n" + outputs.join("\n"));
   ok(outputs.some((file) => file.endsWith(".diff.png")), "changed page writes the difference image\n" + outputs.join("\n"));
   await Bun.write(config, JSON.stringify({ site: "site", routes }));
   const skipped = await browserCase("plan without a pixel field passes a changed page", [], 0, "stdout", clean);
   console.log("Pixel timing changed: enabled " + changed.elapsed + " ms, disabled " + skipped.elapsed + " ms, added " + (changed.elapsed - skipped.elapsed) + " ms");
-  await Bun.write(join(project, "site/pixel-changed.html"), fixturePage("<button>Start</button>"));
 }
 
 async function checkCleared(): Promise<void> {
+  await Bun.write(join(project, "site/pixel-changed.html"), fixturePage("<button>Start</button>"));
   await Bun.write(config, JSON.stringify({ site: "site", routes, pixel }));
   await browserCase("page matching its baseline again passes and clears the outputs", [], 0, "stdout", clean);
   const cleared = await platformFiles();
@@ -70,6 +74,35 @@ async function checkNewRoute(): Promise<void> {
   await Bun.write(config, JSON.stringify({ site: "site", routes: [{ path: "/pixel-new", file: "pixel-new.html" }] }));
   await browserCase("pixel update without a pixel field changes nothing", ["--pixel-update"], 0, "stdout",
     "checked routes: \"/pixel-new\"");
+  equal(await Bun.file(join(project, "pixel", process.platform, "pixel-new@1280x720.png")).exists(), false,
+    "update without a pixel field must not create a baseline");
+}
+
+async function checkResized(): Promise<void> {
+  const route = { path: "/pixel-resized", file: "pixel-resized.html" };
+  const sizedPage = (width: number, height: number) => fixturePage(
+    `<style>html,body{margin:0;min-width:${width}px;min-height:${height}px;background:white}h1{margin:0}</style>`,
+  );
+  await Bun.write(config, JSON.stringify({
+    site: "site", routes: [route], pixel: { ...pixel, threshold: 0.99 },
+  }));
+  for (const [name, before, after] of [
+    ["width growth", [1280, 720], [1680, 720]],
+    ["width shrinkage", [1680, 720], [1280, 720]],
+    ["height growth", [1280, 720], [1280, 1120]],
+    ["height shrinkage", [1280, 1120], [1280, 720]],
+    ["width growth with height shrinkage", [1280, 1120], [1680, 720]],
+    ["width shrinkage with height growth", [1680, 720], [1280, 1120]],
+  ] as const) {
+    await Bun.write(join(project, "site", route.file), sizedPage(before[0], before[1]));
+    await browserCase(name + " baseline update", ["--pixel-update"], 0, "stdout", 'checked routes: "/pixel-resized"');
+    await browserCase(name + " unchanged dimensions pass", [], 0, "stdout", 'checked routes: "/pixel-resized"');
+    await Bun.write(join(project, "site", route.file), sizedPage(after[0], after[1]));
+    await browserCase(name + " cannot pass as matching white padding", [], 1, "stdout", [
+      'route "/pixel-resized", rule "pixel"',
+      "size " + after.join("x") + " differs from baseline " + before.join("x"),
+    ]);
+  }
 }
 
 async function checkInvalid(): Promise<void> {
@@ -95,6 +128,9 @@ export async function checkPixel(): Promise<void> {
   await checkClean();
   await checkChanged();
   await checkCleared();
+  await checkChanged();
+  await checkUpdate();
   await checkNewRoute();
+  await checkResized();
   await checkInvalid();
 }

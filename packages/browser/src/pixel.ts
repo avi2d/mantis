@@ -72,6 +72,8 @@ export async function checkPixel(
     const shot = await screenshot(page);
     await mkdir(dirname(absolute), { recursive: true });
     await Bun.write(absolute, PNG.sync.write(shot));
+    await rm(outputFile(absolute, ".actual"), { force: true });
+    await rm(outputFile(absolute, ".diff"), { force: true });
     return [];
   }
   if (!await Bun.file(absolute).exists()) {
@@ -90,9 +92,10 @@ export async function checkPixel(
   const diff = new PNG({ width, height });
   const differing = pixelmatch(padded(actual, width, height).data, padded(expected, width, height).data, diff.data, width, height);
   const share = differing / (width * height);
+  const sameSize = actual.width === expected.width && actual.height === expected.height;
   const actualAbsolute = outputFile(absolute, ".actual");
   const diffAbsolute = outputFile(absolute, ".diff");
-  if (share <= plan.threshold) {
+  if (sameSize && share <= plan.threshold) {
     await rm(actualAbsolute, { force: true });
     await rm(diffAbsolute, { force: true });
     return [];
@@ -102,7 +105,9 @@ export async function checkPixel(
   return [{
     rule: "pixel",
     element: PIXEL_VIEWPORT_NAME,
-    message: "share " + share.toFixed(6) + " over threshold " + plan.threshold
+    message: (sameSize
+      ? "share " + share.toFixed(6) + " over threshold " + plan.threshold
+      : "size " + actual.width + "x" + actual.height + " differs from baseline " + expected.width + "x" + expected.height)
       + "; wrote actual " + JSON.stringify(outputFile(relative, ".actual"))
       + " and diff " + JSON.stringify(outputFile(relative, ".diff")),
   }];
