@@ -5,6 +5,7 @@ import { dirname, join, sep } from "node:path";
 import { contrastFixtures, contrastStyles } from "./browser-contrast-fixtures";
 import { excludedTraps, keyboardFixtures, keyboardStyles } from "./browser-keyboard-fixtures";
 import { motionFixtures } from "./browser-motion-fixtures";
+import { checkWeight } from "./check-browser-weight";
 import { bin, browserCase, browsers, command, consumer, fixturePage, git, project, run, scratch, stop } from "./browser-pack-harness";
 import { packBrowser } from "./pack-browser";
 
@@ -370,6 +371,7 @@ try {
   await checkKeyboard();
   await checkContrast();
   await checkMotion();
+  await checkWeight();
 } catch (error) {
   if (!stop.signal.aborted) throw error;
 } finally {

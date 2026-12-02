@@ -150,6 +150,28 @@ Excluded elements are skipped in the load read and each focus read.
 Browser rejects invalid motion settings with the same error as other invalid plan fields.
 Chromium checks CSS selector syntax when it opens a selected route.
 
+### Weight
+
+The weight check measures the bytes the browser receives while each route loads.
+It listens to the page's own network responses from navigation until load plus a 500 millisecond settle.
+It groups bytes into document, script, style, font, image, and other.
+Script covers classic and module scripts the page requests.
+Other covers everything else the page requests, such as media, fetch, and the icon.
+Set `weight.total` to fail a route whose bytes cross that budget.
+Set a budget for one type such as `weight.image` to fail a route whose bytes of that type cross that budget.
+All budgets are bytes.
+```json
+{ "weight": { "total": 300000, "image": 50000 } }
+```
+If `weight` is absent or empty, the check does not run and adds no time.
+Set `"weight": false` to turn off only the weight check.
+A weight finding names the route, the scope, the measured bytes, the budget, and the three largest resources.
+The check sees first visit bytes only.
+It cannot see cached repeat visits.
+It cannot separate compression choices from body bytes.
+It cannot see third party requests the served fixture never makes.
+Browser rejects invalid weight settings with the same error as other invalid plan fields.
+
 ### Hooks
 
 The optional `hooks` field names a script relative to the repository root.
@@ -172,7 +194,7 @@ export const checks: Checks = async (page) =>
 | --- | --- | --- |
 | Clean run | 0 | Standard output names the routes checked. |
 | Docs-only skip or empty shard | 0 | Standard output says that no page was checked. |
-| Axe violation, keyboard finding, contrast finding, motion finding, or hook finding | 1 | Standard output names the route, rule, and element. A thrown hook reports rule `hook` and element `document`. A contrast finding also names the measured ratio and its threshold. A motion finding also names the animated property and its duration. |
+| Axe violation, keyboard finding, contrast finding, motion finding, weight finding, or hook finding | 1 | Standard output names the route, rule, and element. A thrown hook reports rule `hook` and element `document`. A contrast finding also names the measured ratio and its threshold. A motion finding also names the animated property and its duration. A weight finding also names the budget, the measured bytes, and the largest resources. |
 | Missing declared file | 1 | Standard output names the route and the declared file. |
 | Setup or config error | 2 | Standard error names the problem. Examples include missing Chromium, an invalid plan, and a hook without a named `checks` function. |
 
@@ -198,6 +220,11 @@ They also cover an infinite spinner transform, a middle control's 200 millisecon
 They also cover an opacity only fade and scroll driven animations that pass.
 The failing fixtures name the route, the element, the animated property, and the duration.
 For each motion fixture, the check logs the command time difference with the motion check on and off.
+The weight fixtures cover a page under the total budget.
+They also cover a page over the total budget through a large script and a page over the image budget through a large photo.
+They also cover a heavy page with no weight budget, which skips the check.
+The failing fixtures name the route, the budget, the measured bytes, and the largest resources.
+For each weight fixture, the check logs the command time difference with the weight check on and off.
 These assertions do not depend on Checks or the adapter comparison.
 
 The Linux `static` job runs the pack check through `bun run build`.
