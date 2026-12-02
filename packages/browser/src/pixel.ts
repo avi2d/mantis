@@ -6,7 +6,7 @@ import type { Page } from "playwright-core";
 import type { Route } from "./site";
 
 export const PIXEL_VIEWPORT = { width: 1280, height: 720 } as const;
-export const PIXEL_VIEWPORT_NAME = PIXEL_VIEWPORT.width + "x" + PIXEL_VIEWPORT.height;
+const PIXEL_VIEWPORT_NAME = PIXEL_VIEWPORT.width + "x" + PIXEL_VIEWPORT.height;
 export const PIXEL_SETTLE_MS = 500;
 
 export type PixelPlan = {
