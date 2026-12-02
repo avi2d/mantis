@@ -42,7 +42,7 @@ type Plan = {
   readonly keyboard?: TogglePlan;
   readonly contrast?: TogglePlan;
   readonly motion?: TogglePlan;
-  readonly weight?: false | WeightBudget;
+  readonly weight?: WeightBudget;
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -92,7 +92,7 @@ function isPlan(value: unknown): value is Plan {
     && (keyboard === undefined || isTogglePlan(keyboard))
     && (contrast === undefined || isTogglePlan(contrast))
     && (motion === undefined || isTogglePlan(motion))
-    && (weight === undefined || weight === false || isWeightPlan(weight));
+    && (weight === undefined || isWeightPlan(weight));
 }
 
 function result(kind: CommandResult["kind"], message: string): CommandResult {
@@ -108,11 +108,6 @@ type CheckResult = CommandResult | { readonly kind: "passed"; readonly report: s
 function checkExclusions(toggle: TogglePlan | undefined): readonly string[] | undefined {
   if (toggle === false) return undefined;
   return toggle?.exclude ?? [];
-}
-
-function checkWeightBudget(weight: false | WeightBudget | undefined): WeightBudget | undefined {
-  if (weight === false || weight === undefined || Object.keys(weight).length === 0) return undefined;
-  return weight;
 }
 
 async function run(args: readonly string[], directory: string): Promise<CheckResult> {
@@ -151,7 +146,7 @@ async function run(args: readonly string[], directory: string): Promise<CheckRes
       keyboardExclusions: checkExclusions(plan.keyboard),
       contrastExclusions: checkExclusions(plan.contrast),
       motionExclusions: checkExclusions(plan.motion),
-      weightBudget: checkWeightBudget(plan.weight),
+      weightBudget: plan.weight,
     });
     if (outcome.kind === "invalid-plan") return result("refused", INVALID_PLAN);
     const { findings } = outcome;

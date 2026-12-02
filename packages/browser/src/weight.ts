@@ -4,24 +4,21 @@ const WEIGHT_SETTLE_MS = 500;
 
 const WEIGHT_BUDGET_KEYS = ["total", "document", "script", "style", "font", "image", "other"] as const;
 
-type WeightBucket = "document" | "script" | "style" | "font" | "image" | "other";
+type WeightScope = typeof WEIGHT_BUDGET_KEYS[number];
 
-type WeightScope = "total" | WeightBucket;
+type WeightBucket = Exclude<WeightScope, "total">;
 
-export type WeightBudget = {
-  readonly total?: number;
-  readonly document?: number;
-  readonly script?: number;
-  readonly style?: number;
-  readonly font?: number;
-  readonly image?: number;
-  readonly other?: number;
-};
+export type WeightBudget = { readonly [Scope in WeightScope]?: number };
 
-export type WeightTransfer = {
+type WeightTransfer = {
   readonly name: string;
   readonly bucket: WeightBucket;
   readonly bytes: number;
+};
+
+export type WeightRead = {
+  readonly transfers: readonly WeightTransfer[];
+  readonly unmeasured: readonly string[];
 };
 
 export type WeightExcess = {
@@ -33,7 +30,8 @@ export type WeightExcess = {
 
 export function isWeightPlan(value: unknown): value is WeightBudget {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  return Object.entries(value).every(([key, budget]) =>
+  const entries = Object.entries(value);
+  return entries.length > 0 && entries.every(([key, budget]) =>
     (WEIGHT_BUDGET_KEYS as readonly string[]).includes(key)
     && typeof budget === "number"
     && Number.isSafeInteger(budget)
@@ -59,42 +57,46 @@ function nameOf(raw: string): string {
   }
 }
 
-async function transferOf(response: Response): Promise<WeightTransfer> {
-  const request = response.request();
-  const transfer = { name: nameOf(request.url()), bucket: bucketOf(request.resourceType()), bytes: 0 };
-  try {
-    return { ...transfer, bytes: (await response.body()).length };
-  } catch {
-    return transfer;
-  }
-}
+type BodyRead = { readonly response: Response; bytes: number | "pending" | "unreadable" };
 
-export function watchWeight(page: Page): { readonly finish: () => Promise<readonly WeightTransfer[]> } {
-  const seen: Response[] = [];
+export function watchWeight(page: Page): { readonly finish: () => Promise<WeightRead> } {
+  const reads: BodyRead[] = [];
   const record = (response: Response) => {
-    seen.push(response);
+    const read: BodyRead = { response, bytes: "pending" };
+    reads.push(read);
+    response.body().then((body) => {
+      read.bytes = body.length;
+    }, () => {
+      read.bytes = "unreadable";
+    });
   };
   page.on("response", record);
   return {
     finish: async () => {
       await page.waitForTimeout(WEIGHT_SETTLE_MS);
       page.off("response", record);
-      return await Promise.all(seen.map(transferOf));
+      const transfers: WeightTransfer[] = [];
+      const unmeasured: string[] = [];
+      for (const { response, bytes } of reads) {
+        const request = response.request();
+        if (request.redirectedTo() !== null) continue;
+        const name = nameOf(request.url());
+        if (typeof bytes === "number") transfers.push({ name, bucket: bucketOf(request.resourceType()), bytes });
+        else unmeasured.push(name);
+      }
+      return { transfers, unmeasured };
     },
   };
 }
 
 export function findWeightExcess(transfers: readonly WeightTransfer[], budget: WeightBudget): readonly WeightExcess[] {
-  const totals = new Map<WeightScope, number>();
-  for (const transfer of transfers) {
-    totals.set("total", (totals.get("total") ?? 0) + transfer.bytes);
-    totals.set(transfer.bucket, (totals.get(transfer.bucket) ?? 0) + transfer.bytes);
-  }
-  const largest = [...transfers].sort((left, right) => right.bytes - left.bytes).slice(0, 3);
-  const scopes: readonly WeightScope[] = ["total", "document", "script", "style", "font", "image", "other"];
-  return scopes.flatMap((scope) => {
+  return WEIGHT_BUDGET_KEYS.flatMap((scope) => {
     const limit = budget[scope];
-    const measured = totals.get(scope) ?? 0;
-    return limit !== undefined && measured > limit ? [{ scope, budget: limit, measured, largest }] : [];
+    if (limit === undefined) return [];
+    const inScope = scope === "total" ? transfers : transfers.filter(({ bucket }) => bucket === scope);
+    const measured = inScope.reduce((sum, { bytes }) => sum + bytes, 0);
+    if (measured <= limit) return [];
+    const largest = [...inScope].sort((left, right) => right.bytes - left.bytes).slice(0, 3);
+    return [{ scope, budget: limit, measured, largest }];
   });
 }

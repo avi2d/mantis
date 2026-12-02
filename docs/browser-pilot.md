@@ -163,9 +163,11 @@ All budgets are bytes.
 ```json
 { "weight": { "total": 300000, "image": 50000 } }
 ```
-If `weight` is absent or empty, the check does not run and adds no time.
-Set `"weight": false` to turn off only the weight check.
-A weight finding names the route, the scope, the measured bytes, the budget, and the three largest resources.
+If `weight` is absent, the check does not run and adds no time.
+A `weight` object needs at least one budget.
+The weight check reads bytes before axe-core and the other checks, after the load motion read.
+A weight finding names the route, the scope, the measured bytes, the budget, and the three largest resources in that scope.
+A response whose body is still arriving or cannot be read at the end of the settle reports rule `weight-unmeasured` and names the resource.
 The check sees first visit bytes only.
 It cannot see cached repeat visits.
 It cannot separate compression choices from body bytes.
@@ -221,8 +223,10 @@ They also cover an opacity only fade and scroll driven animations that pass.
 The failing fixtures name the route, the element, the animated property, and the duration.
 For each motion fixture, the check logs the command time difference with the motion check on and off.
 The weight fixtures cover a page under the total budget.
-They also cover a page over the total budget through a large script and a page over the image budget through a large photo.
-They also cover a heavy page with no weight budget, which skips the check.
+They also cover a page over the total budget through a large script.
+They also cover a page over the image budget through a photo, where a larger script on the same page is not named.
+They also cover a 300 millisecond entrance transform that the motion check still reports when a weight budget is set.
+Each fixture also runs with no weight budget, which skips the check.
 The failing fixtures name the route, the budget, the measured bytes, and the largest resources.
 For each weight fixture, the check logs the command time difference with the weight check on and off.
 These assertions do not depend on Checks or the adapter comparison.

@@ -7,7 +7,7 @@ import { checkIncompleteContrast, createFocusedContrast } from "./contrast";
 import { checkKeyboard } from "./keyboard";
 import { collectMotion } from "./motion";
 import { validateSelectors } from "./selectors";
-import { findWeightExcess, watchWeight, type WeightBudget, type WeightTransfer } from "./weight";
+import { findWeightExcess, watchWeight, type WeightBudget, type WeightRead } from "./weight";
 import { serveSite, type BuiltSite, type Route } from "./site";
 
 type UncheckedHook = (...args: Parameters<Checks>) => unknown;
@@ -50,13 +50,14 @@ async function loadHook(directory: string, script: string) {
   }
 }
 
-function weightFindings(route: Route, transfers: readonly WeightTransfer[], budget: WeightBudget | undefined): readonly string[] {
-  if (budget === undefined) return [];
-  return findWeightExcess(transfers, budget).map((excess) => {
+function weightFindings(route: Route, { transfers, unmeasured }: WeightRead, budget: WeightBudget): readonly string[] {
+  const excesses = findWeightExcess(transfers, budget).map((excess) => {
     const largest = excess.largest.map(({ name, bytes }) => `${name} ${bytes} bytes`).join(", ");
     return formatFinding(route, "weight", JSON.stringify(excess.largest.at(0)?.name ?? "document"),
       `${excess.scope} ${excess.measured} bytes over budget ${excess.budget} bytes; largest ${largest}`);
   });
+  return [...excesses, ...unmeasured.map((name) =>
+    formatFinding(route, "weight-unmeasured", JSON.stringify(name), "response body was not read by load plus the settle"))];
 }
 
 function createMotionRecorder(route: Route) {
@@ -106,18 +107,18 @@ async function checkPage(
   route: Route,
   { checks, keyboardExclusions, contrastExclusions, motionExclusions, weightBudget }: PageOptions,
 ): Promise<Findings> {
-  const weightWatch = weightBudget === undefined ? undefined : watchWeight(page);
+  const weightWatch = weightBudget === undefined ? undefined : { budget: weightBudget, ...watchWeight(page) };
   const response = await page.goto(new URL(route.path, url).href);
   if (!response?.ok()) {
     throw new Error(`cannot open route ${JSON.stringify(route.path)} (HTTP ${response?.status() ?? "no response"})`);
   }
-  const transfers = weightWatch === undefined ? [] : await weightWatch.finish();
   const { record: recordMotion, reports: motionReports } = createMotionRecorder(route);
   if (!await readLoadMotion(page, recordMotion, motionExclusions)) return { kind: "invalid-plan" } as const;
+  const weight = weightWatch === undefined ? [] : weightFindings(route, await weightWatch.finish(), weightWatch.budget);
   const { violations, incomplete } = await new AxeBuilder({ page }).analyze();
   const findings = violations.flatMap(({ id, help, nodes }) =>
     nodes.map(({ target }) => formatFinding(route, id, JSON.stringify(target), help)));
-  findings.push(...weightFindings(route, transfers, weightBudget));
+  findings.push(...weight);
   if (checks !== undefined) findings.push(...await checkHook(page, route, checks));
   let focused: ReturnType<typeof createFocusedContrast> | undefined;
   if (contrastExclusions !== undefined) {
