@@ -6,6 +6,7 @@ import type { Checks, HookFinding } from "./hooks";
 import { checkIncompleteContrast, createFocusedContrast } from "./contrast";
 import { checkKeyboard } from "./keyboard";
 import { collectMotion } from "./motion";
+import { checkPixel, PIXEL_SETTLE_MS, PIXEL_VIEWPORT, type PixelPlan } from "./pixel";
 import { validateSelectors } from "./selectors";
 import { watchShift, type ShiftRead } from "./shift";
 import { findWeightExcess, watchWeight, type WeightBudget, type WeightRead } from "./weight";
@@ -18,6 +19,8 @@ type Exclusions = {
   readonly motionExclusions: readonly string[] | undefined;
   readonly weightBudget: WeightBudget | undefined;
   readonly shiftBudget: number | undefined;
+  readonly pixelPlan: PixelPlan | undefined;
+  readonly pixelUpdate: boolean;
 };
 type PageOptions = Exclusions & { readonly checks: UncheckedHook | undefined };
 type Findings = { readonly kind: "checked"; readonly findings: readonly string[] }
@@ -123,11 +126,55 @@ async function checkHook(page: Page, route: Route, checks: UncheckedHook) {
   return entries.map(({ rule, element, message }) => formatFinding(route, rule, JSON.stringify(element), message));
 }
 
+async function readPixelFindings(
+  page: Page,
+  route: Route,
+  directory: string,
+  pixelPlan: PixelPlan | undefined,
+  pixelUpdate: boolean,
+  settled: boolean,
+): Promise<readonly string[]> {
+  if (pixelPlan === undefined) return [];
+  if (!settled) await page.waitForTimeout(PIXEL_SETTLE_MS);
+  return (await checkPixel(page, route, directory, pixelPlan, pixelUpdate))
+    .map(({ rule, element, message }) => formatFinding(route, rule, JSON.stringify(element), message));
+}
+
+type ContrastRead =
+  | { readonly kind: "invalid-plan" }
+  | { readonly kind: "checked"; readonly findings: readonly string[]; readonly focused: ReturnType<typeof createFocusedContrast> | undefined };
+
+async function readContrast(
+  page: Page,
+  route: Route,
+  analyzed: Awaited<ReturnType<AxeBuilder["analyze"]>>,
+  contrastExclusions: readonly string[] | undefined,
+): Promise<ContrastRead> {
+  const { violations, incomplete } = analyzed;
+  if (contrastExclusions === undefined) return { kind: "checked", findings: [], focused: undefined };
+  if (!await validateSelectors(page, contrastExclusions)) return { kind: "invalid-plan" };
+  const candidates: (readonly (string | readonly string[])[])[] = incomplete.flatMap(({ id, nodes }) =>
+    id === "color-contrast" ? nodes.map(({ target }) => target) : []);
+  const plain = candidates.filter((target): target is readonly string[] => target.every((part) => typeof part === "string"));
+  const decided = await checkIncompleteContrast(page, plain, contrastExclusions);
+  const findings = decided.map(({ rule, target, message }) => formatFinding(route, rule, JSON.stringify(target), message));
+  for (const shadow of candidates.filter((candidate) => !candidate.every((part) => typeof part === "string"))) {
+    findings.push(formatFinding(route, "contrast-undecided", JSON.stringify(shadow), "contrast could not be decided from the rendered page"));
+  }
+  const focused = createFocusedContrast(page, contrastExclusions, new Set([
+    ...violations.flatMap(({ id, nodes }) =>
+      id === "color-contrast" ? nodes.map(({ target }) => JSON.stringify(target)) : []),
+    ...decided.map(({ target }) => JSON.stringify(target)),
+  ]));
+  return { kind: "checked", findings, focused };
+}
+
 async function checkPage(
   page: Page,
   url: URL,
   route: Route,
-  { checks, keyboardExclusions, contrastExclusions, motionExclusions, weightBudget, shiftBudget }: PageOptions,
+  directory: string,
+  { checks, keyboardExclusions, contrastExclusions, motionExclusions, weightBudget, shiftBudget, pixelPlan, pixelUpdate }: PageOptions,
 ): Promise<Findings> {
   const shiftWatch = shiftBudget === undefined ? undefined : { budget: shiftBudget, ...await watchShift(page) };
   const weightWatch = weightBudget === undefined ? undefined : { budget: weightBudget, ...watchWeight(page) };
@@ -138,28 +185,18 @@ async function checkPage(
   const { record: recordMotion, reports: motionReports } = createMotionRecorder(route);
   if (!await readLoadMotion(page, recordMotion, motionExclusions)) return { kind: "invalid-plan" } as const;
   const measurements = await finishLoadMeasurements(route, weightWatch, shiftWatch);
-  const { violations, incomplete } = await new AxeBuilder({ page }).analyze();
-  const findings = violations.flatMap(({ id, help, nodes }) =>
+  const settled = weightWatch !== undefined || shiftWatch !== undefined;
+  const pixels = await readPixelFindings(page, route, directory, pixelPlan, pixelUpdate, settled);
+  const analyzed = await new AxeBuilder({ page }).analyze();
+  const findings = analyzed.violations.flatMap(({ id, help, nodes }) =>
     nodes.map(({ target }) => formatFinding(route, id, JSON.stringify(target), help)));
   findings.push(...measurements);
+  findings.push(...pixels);
   if (checks !== undefined) findings.push(...await checkHook(page, route, checks));
-  let focused: ReturnType<typeof createFocusedContrast> | undefined;
-  if (contrastExclusions !== undefined) {
-    if (!await validateSelectors(page, contrastExclusions)) return { kind: "invalid-plan" } as const;
-    const candidates: (readonly (string | readonly string[])[])[] = incomplete.flatMap(({ id, nodes }) =>
-      id === "color-contrast" ? nodes.map(({ target }) => target) : []);
-    const plain = candidates.filter((target): target is readonly string[] => target.every((part) => typeof part === "string"));
-    const decided = await checkIncompleteContrast(page, plain, contrastExclusions);
-    findings.push(...decided.map(({ rule, target, message }) => formatFinding(route, rule, JSON.stringify(target), message)));
-    for (const shadow of candidates.filter((candidate) => !candidate.every((part) => typeof part === "string"))) {
-      findings.push(formatFinding(route, "contrast-undecided", JSON.stringify(shadow), "contrast could not be decided from the rendered page"));
-    }
-    focused = createFocusedContrast(page, contrastExclusions, new Set([
-      ...violations.flatMap(({ id, nodes }) =>
-        id === "color-contrast" ? nodes.map(({ target }) => JSON.stringify(target)) : []),
-      ...decided.map(({ target }) => JSON.stringify(target)),
-    ]));
-  }
+  const contrast = await readContrast(page, route, analyzed, contrastExclusions);
+  if (contrast.kind === "invalid-plan") return contrast;
+  findings.push(...contrast.findings);
+  const focused = contrast.focused;
   if (keyboardExclusions !== undefined) {
     const keyboard = await checkKeyboard(page, keyboardExclusions, focused?.visit,
       motionExclusions === undefined ? undefined : async () => {
@@ -185,11 +222,12 @@ async function checkRoute(
   browser: Browser,
   url: URL,
   route: Route,
+  directory: string,
   options: PageOptions,
 ): Promise<Findings> {
-  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const context = await browser.newContext({ reducedMotion: "reduce", viewport: { ...PIXEL_VIEWPORT } });
   try {
-    return await checkPage(await context.newPage(), url, route, options);
+    return await checkPage(await context.newPage(), url, route, directory, options);
   } catch (error) {
     throw new Error(`could not check route ${JSON.stringify(route.path)}: ${errorMessage(error)}`, { cause: error });
   } finally {
@@ -210,7 +248,7 @@ export async function checkRoutes(
     try {
       const findings: string[] = [];
       for (const route of routes) {
-        const outcome = await checkRoute(browser, server.url, route, { checks, ...exclusions });
+        const outcome = await checkRoute(browser, server.url, route, directory, { checks, ...exclusions });
         if (outcome.kind === "invalid-plan") return outcome;
         findings.push(...outcome.findings);
       }

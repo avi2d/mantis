@@ -5,6 +5,7 @@ import { dirname, join, sep } from "node:path";
 import { contrastFixtures, contrastStyles } from "./browser-contrast-fixtures";
 import { excludedTraps, keyboardFixtures, keyboardStyles } from "./browser-keyboard-fixtures";
 import { motionFixtures } from "./browser-motion-fixtures";
+import { checkPixel } from "./check-browser-pixel";
 import { checkShift } from "./check-browser-shift";
 import { checkWeight } from "./check-browser-weight";
 import { bin, browserCase, browsers, command, consumer, fixturePage, git, project, run, scratch, stop } from "./browser-pack-harness";
@@ -24,7 +25,7 @@ async function checkStandaloneInstall(archive: string) {
   deepStrictEqual(direct.split("\n").slice(1), [installed], "The consumer must install only the Browser tarball");
   const tree = await command(["npm", "ls", "--all", "--parseable"], consumer);
   const packages = tree.split("\n").slice(1).map((path) => path.slice(modules.length + 1));
-  deepStrictEqual(packages.sort(), [packageName, "@axe-core/playwright", "axe-core", "playwright-core"].sort());
+  deepStrictEqual(packages.sort(), [packageName, "@axe-core/playwright", "axe-core", "pixelmatch", "playwright-core", "pngjs"].sort());
 
   ok(realpathSync(bin).startsWith(installed + sep), "Browser bin resolves outside the consumer's installed package");
   for (const name of [packageName, `${packageName}/hooks`]) {
@@ -374,6 +375,7 @@ try {
   await checkMotion();
   await checkWeight();
   await checkShift();
+  await checkPixel();
 } catch (error) {
   if (!stop.signal.aborted) throw error;
 } finally {
