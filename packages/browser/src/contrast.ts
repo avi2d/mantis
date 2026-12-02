@@ -1,5 +1,6 @@
 import { inflateSync } from "node:zlib";
 import type { ElementHandle, Frame, Page } from "playwright-core";
+import { describeHandle } from "./describe";
 
 export type ContrastFinding = {
   readonly rule: "contrast" | "contrast-undecided";
@@ -259,18 +260,6 @@ function formatDecision(ratio: number, threshold: number) {
   return `contrast ${ratio.toFixed(2)}:1 below ${threshold.toFixed(2)}:1`;
 }
 
-export async function validateContrastSelectors(page: Page, selectors: readonly string[]): Promise<boolean> {
-  return page.evaluate((candidates) => {
-    try {
-      for (const selector of candidates) document.querySelectorAll(selector);
-      return true;
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "SyntaxError") return false;
-      throw error;
-    }
-  }, selectors);
-}
-
 async function resolveTarget(page: Page, target: readonly string[]): Promise<ElementHandle | null> {
   let handle: ElementHandle | null = await page.locator(target[0]).first().elementHandle({ timeout: 2000 }).catch(() => null);
   if (handle === null) return null;
@@ -344,17 +333,8 @@ async function collectBearerHandles(element: ElementHandle<Element>): Promise<El
 async function measureBearer(page: Page, bearer: ElementHandle<Element>, exclusions: readonly string[], measured: Set<string>,
   resting: ReadonlySet<string> | undefined, findings: ContrastFinding[]): Promise<void> {
   if (await matchesExclusions(bearer, exclusions)) return;
-  const descriptor = await bearer.evaluate((node) => {
-    const describe = (target: Element): string => {
-      if (target.id !== "") return "#" + CSS.escape(target.id);
-      const parent = target.parentElement;
-      if (parent === null) return target.localName;
-      const siblings = Array.from(parent.children).filter((child) => child.localName === target.localName);
-      return describe(parent) + " > " + target.localName + ":nth-of-type(" + (siblings.indexOf(target) + 1) + ")";
-    };
-    return node instanceof Element ? describe(node) : null;
-  });
-  if (descriptor === null || measured.has(descriptor)) return;
+  const descriptor = await describeHandle(page, bearer);
+  if (measured.has(descriptor)) return;
   measured.add(descriptor);
   if (resting?.has(JSON.stringify([descriptor]))) return;
   const decision = await decideElement(page, bearer);
