@@ -184,7 +184,8 @@ Set `shift` to the maximum score a route may reach.
 { "shift": 0.05 }
 ```
 If `shift` is absent, the check does not run and adds no time.
-The shift check reads scores before axe-core and the other checks, after the weight read.
+The shift check reads scores before axe-core and the other checks, after the load motion read.
+When both weight and shift are enabled, their settle windows run together.
 A shift finding names the route, the threshold, the measured score, and the elements that moved most.
 The check cannot see shifts after the settle.
 The check cannot see shifts caused by interaction, because it reads before the keyboard walk presses Tab.

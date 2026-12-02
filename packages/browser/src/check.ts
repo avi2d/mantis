@@ -62,16 +62,12 @@ function weightFindings(route: Route, { transfers, unmeasured }: WeightRead, bud
     formatFinding(route, "weight-unmeasured", JSON.stringify(name), "response body was not read by load plus the settle"))];
 }
 
-function roundedScore(score: number) {
-  return String(Math.round(score * 10000) / 10000);
-}
-
 function shiftFindings(route: Route, read: ShiftRead, budget: number): readonly string[] {
   if (read.score <= budget) return [];
-  const movers = read.movers.map(({ element, share }) => `${element} ${roundedScore(share)}`).join(", ");
+  const movers = read.movers.map(({ element, share }) => `${element} ${share}`).join(", ");
   const detail = movers === "" ? "" : `; moved ${movers}`;
   return [formatFinding(route, "shift", JSON.stringify(read.movers.at(0)?.element ?? "document"),
-    `score ${roundedScore(read.score)} over budget ${budget}${detail}`)];
+    `score ${read.score} over budget ${budget}${detail}`)];
 }
 
 async function finishLoadMeasurements(
@@ -79,8 +75,10 @@ async function finishLoadMeasurements(
   weightWatch: { readonly budget: WeightBudget; readonly finish: () => Promise<WeightRead> } | undefined,
   shiftWatch: { readonly budget: number; readonly finish: () => Promise<ShiftRead> } | undefined,
 ): Promise<readonly string[]> {
-  const weight = weightWatch === undefined ? [] : weightFindings(route, await weightWatch.finish(), weightWatch.budget);
-  const shift = shiftWatch === undefined ? [] : shiftFindings(route, await shiftWatch.finish(), shiftWatch.budget);
+  const [weight, shift] = await Promise.all([
+    weightWatch === undefined ? [] : weightWatch.finish().then((read) => weightFindings(route, read, weightWatch.budget)),
+    shiftWatch === undefined ? [] : shiftWatch.finish().then((read) => shiftFindings(route, read, shiftWatch.budget)),
+  ]);
   return [...weight, ...shift];
 }
 
