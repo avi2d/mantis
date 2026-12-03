@@ -17,6 +17,10 @@ To install the workspace dependencies:
 
 ## Check the workspace
 
+Mantis owns and edits `.github/workflows/ci.yml`.
+The Checks kit does not generate it.
+The `browser-macos` job runs on pushes to `main` and manual dispatches, not on pull requests.
+
 Run the checks from the workspace root:
 
 - Run `bun run lint` for Oxlint and Checks.
