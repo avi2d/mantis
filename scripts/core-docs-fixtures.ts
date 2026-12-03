@@ -58,4 +58,19 @@ export async function docsFixture({ commit, check, git, write }: FixtureRepo): P
     exit: 0, stdout: "mantis: docs (change): compared 2 Markdown files; no findings\n", stderr: "",
   });
   await check("does not use a dirty heading to repair a committed link", ["check", "docs"], missingAnchor);
+  await write("symlink-target.txt", "manual.md");
+  const symlinkBlob = await git("hash-object", "-w", "symlink-target.txt");
+  await git("update-index", "--add", "--cacheinfo", `120000,${symlinkBlob},alias.md`);
+  await git("update-index", "--add", "--cacheinfo", `160000,${await git("rev-parse", "HEAD")},vendor/lib`);
+  await commit({
+    "guide.md": "# Guide\n\n[Library](vendor/lib)\n\n[Alias](alias.md)\n\n[Library readme](vendor/lib#readme)\n\n"
+      + "[Alias section](alias.md#install-now)\n\n[Inside library](vendor/lib/README.md)\n",
+  });
+  await check("does not reject a path-only link to a submodule or symlink or resolve a fragment through either", ["check", "docs"], {
+    exit: 1,
+    stdout: 'mantis: docs [broken-link] guide.md:7: Resolve the local link "vendor/lib#readme" at HEAD.\n'
+      + 'mantis: docs [broken-link] guide.md:9: Resolve the local link "alias.md#install-now" at HEAD.\n'
+      + 'mantis: docs [broken-link] guide.md:11: Resolve the local link "vendor/lib/README.md" at HEAD.\n',
+    stderr: "",
+  });
 }

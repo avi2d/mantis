@@ -23,7 +23,7 @@ function markdownDocuments(snapshot: Snapshot, entries: Entries) {
     if (target.kind === "invalid") return false;
     const entry = entries.get(target.path);
     if (!entry) return directories.has(target.path) && !target.anchor;
-    if (!regularFile(entry)) return false;
+    if (!regularFile(entry)) return !target.anchor;
     const nodes = documents.get(target.path);
     if (!target.anchor || !nodes) return true;
     const ids = anchors.get(target.path) ?? markdownAnchors([...markdownNodes(nodes)]);

@@ -21,6 +21,8 @@
     "effect": "4.1.6",
     "github-slugger": "2.0.0",
     "mdast-util-from-markdown": "2.0.2",
+    "mdast-util-gfm-table": "2.0.1",
+    "micromark-extension-gfm-table": "2.1.2",
     "parse5": "8.0.1"
   }
 }

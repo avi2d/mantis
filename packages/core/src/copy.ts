@@ -12,7 +12,7 @@ const word = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’-][\p{L}\p{N}][\p{L}\p{M}\p{
 function* markdownText(source: string): Generator<readonly TextPart[]> {
   for (const node of markdownNodes(parseMarkdown(source))) {
     if (node.type === "html") yield* htmlText(node.value, node.position?.start.line ?? 1);
-    if (node.type !== "paragraph" && node.type !== "heading") continue;
+    if (node.type !== "paragraph" && node.type !== "heading" && node.type !== "tableCell") continue;
     const parts: TextPart[] = [];
     for (const child of markdownNodes(node)) {
       if (child.type === "text") parts.push({ text: child.value, line: child.position?.start.line ?? 1 });

@@ -47,6 +47,8 @@ The gate accepts ordinary prose such as `#000 on #fff`, `step #2 runs first`, an
 The gate checks Markdown links and images in tracked `.md` files, including links that use reference definitions.
 A relative path starts at the source file's directory, and a path that starts with `/` starts at the repository root.
 Markdown fragments match GitHub heading anchors or explicit HTML anchors.
+A link to a tracked submodule or symbolic link passes without a fragment and is broken with one.
+The gate does not follow a symbolic link or read a submodule, so a path inside a submodule is broken.
 The gate does not fetch external URLs or require any page by default.
 
 Tree scope checks all local links.
@@ -72,6 +74,7 @@ Change scope checks the full index when the declaration, index, or records chang
 
 The `copy` gate checks the sentence length of text in declared tracked Markdown and HTML files.
 It counts words in prose, not link destinations, code, styles, or scripts.
+Each Markdown or HTML table cell is checked on its own.
 It reads HTML as written and does not build a site or apply a stylesheet.
 A sentence can use the full word limit.
 

@@ -1,6 +1,8 @@
 import GithubSlugger from "github-slugger";
 import type { RootContent, Root } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
+import { gfmTable } from "micromark-extension-gfm-table";
 import { posix } from "node:path";
 import { htmlElements } from "./html";
 
@@ -9,7 +11,7 @@ export const markdownFile = (path: string): boolean => /\.md$/i.test(path);
 export function parseMarkdown(source: string): Root {
   const body = source.replace(/^\uFEFF?---[\t ]*\r?\n(?:[^\n]*\n)*?---[\t ]*(?:\r?\n|$)/,
     (block) => block.replace(/[^\r\n]/g, " "));
-  return fromMarkdown(body);
+  return fromMarkdown(body, { extensions: [gfmTable()], mdastExtensions: [gfmTableFromMarkdown()] });
 }
 
 export function* markdownNodes(root: Root | RootContent): Generator<RootContent> {
