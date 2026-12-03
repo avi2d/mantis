@@ -412,8 +412,8 @@ For each pixel fixture, the check logs the command time difference with the pixe
 These assertions do not depend on Checks or the adapter comparison.
 
 The Linux `static` job runs the pack check through `bun run build`.
-The `browser-macos` job runs the same pack check on macOS.
-The CI `checks` job requires both jobs to pass when they run.
+The `browser-macos` job runs the same pack check on macOS on pushes to `main` and manual dispatches, not on pull requests.
+The CI `checks` job accepts the macOS job's skip on pull requests and requires it to pass when it runs.
 
 ## Browser implementation
 

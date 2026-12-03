@@ -17,12 +17,15 @@ To install the workspace dependencies:
 
 ## Check the workspace
 
+Mantis owns and edits `.github/workflows/ci.yml`.
+The Checks kit does not generate it.
+The `browser-macos` job runs on pushes to `main` and manual dispatches, not on pull requests.
+
 Run the checks from the workspace root:
 
 - Run `bun run lint` for Oxlint and Checks.
 - Run `bun run typecheck` for TypeScript and the Checks Effect diagnostics.
 - Run `bun run test` for the Checks test runner.
-- Run `bunx checks-workflows` to check the generated workflows and local actions.
 - Run `bun run check:checks-contract` to reproduce the observations about the published Checks package.
 - Run `bun run check:browser-pack` to install the Browser tarball with npm, download Chromium, and check the installed command against the pilot fixtures.
 - Run `bun run check:browser-adapters` to print a report-only comparison of the installed Browser commands.
