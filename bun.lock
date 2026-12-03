@@ -19,7 +19,7 @@
     },
     "packages/browser": {
       "name": "@avi2dg/mantis-browser",
-      "version": "0.0.0",
+      "version": "0.1.0",
       "bin": {
         "mantis-browser": "dist/command.js",
       },
