@@ -22,7 +22,6 @@ Run the checks from the workspace root:
 - Run `bun run lint` for Oxlint and Checks.
 - Run `bun run typecheck` for TypeScript and the Checks Effect diagnostics.
 - Run `bun run test` for the Checks test runner.
-- Run `bunx checks-workflows` to check the generated workflows and local actions.
 - Run `bun run check:checks-contract` to reproduce the observations about the published Checks package.
 - Run `bun run check:browser-pack` to install the Browser tarball with npm, download Chromium, and check the installed command against the pilot fixtures.
 - Run `bun run check:browser-adapters` to print a report-only comparison of the installed Browser commands.

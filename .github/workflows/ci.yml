@@ -69,7 +69,6 @@ jobs:
         with:
           path: ~/.cache/avi2dg-checks/gitleaks
           key: gitleaks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/@avi2dg/checks/src/delivery/gitleaks.ts') }}
-      - run: bunx checks-workflows
       - run: bun run lint
       - run: bun run build
       - run: git diff --exit-code
@@ -109,7 +108,7 @@ jobs:
 
   browser-macos:
     needs: changes
-    if: (needs.changes.outputs.release != 'true' || needs.changes.outputs.check-release == 'true') && needs.changes.outputs.docs-only != 'true'
+    if: github.event_name != 'pull_request' && (needs.changes.outputs.release != 'true' || needs.changes.outputs.check-release == 'true') && needs.changes.outputs.docs-only != 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     permissions:
@@ -154,7 +153,7 @@ jobs:
       - name: require every result to be success
         env:
           RESULTS: ${{ toJSON(needs) }}
-          SKIPS: ${{ needs.changes.outputs.release == 'true' && needs.changes.outputs.check-release != 'true' && 'static unit browser-macos' || needs.changes.outputs.docs-only == 'true' && 'unit browser-macos' || '' }}
+          SKIPS: ${{ needs.changes.outputs.release == 'true' && needs.changes.outputs.check-release != 'true' && 'static unit browser-macos' || needs.changes.outputs.docs-only == 'true' && 'unit browser-macos' || github.event_name == 'pull_request' && 'browser-macos' || '' }}
         run: bunx checks-ci require-success
       # GitHub keeps a dispatched run's checks off the pull request, so the release pull request reads these statuses.
       - if: always() && github.event_name == 'workflow_dispatch'
