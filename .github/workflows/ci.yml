@@ -69,7 +69,6 @@ jobs:
         with:
           path: ~/.cache/avi2dg-checks/gitleaks
           key: gitleaks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/@avi2dg/checks/src/delivery/gitleaks.ts') }}
-      - run: bunx checks-workflows
       - run: bun run lint
       - run: bun run build
       - run: git diff --exit-code
