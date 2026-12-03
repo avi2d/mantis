@@ -192,6 +192,42 @@ The check cannot see shifts caused by interaction, because it reads before the k
 The check runs every route at the browser default viewport, so it cannot see shifts that happen only at other sizes.
 Browser rejects invalid shift settings with the same error as other invalid plan fields.
 
+### Pixel
+
+The pixel check compares a full page screenshot of each route with a baseline image the repository stores.
+It screenshots after load plus a 500 millisecond settle.
+It screenshots before axe-core, hooks, and the keyboard walk, so hook changes and focus states never reach the image.
+Set `pixel` to the baseline folder and the maximum share of differing pixels a route may show.
+```json
+{ "pixel": { "baselines": "pixel", "threshold": 0.01 } }
+```
+The folder is relative to the repository root.
+The threshold is a share from 0 to below 1.
+The comparison uses pixelmatch's default per-pixel color tolerance of 0.1 and excludes detected anti-aliasing.
+A threshold of 0 permits no differing pixels after those exclusions.
+A change in screenshot width or height fails regardless of the threshold and names both sizes.
+If `pixel` is absent, the check does not run and adds no time.
+The check runs every route at a 1280 by 720 viewport and names that size in each finding.
+Baselines are kept per platform under the folder, because font rendering differs by platform.
+A run on Linux reads `pixel/linux`, and a run on macOS reads `pixel/darwin`.
+Each baseline file names its route and viewport, such as `pixel/linux/about@1280x720.png`.
+A route without a baseline for the current platform fails and names the missing file.
+A page with the same dimensions fails when the measured share exceeds the threshold.
+The finding names the route, the viewport, the threshold, and the measured share.
+It writes the actual screenshot and a difference image next to the baseline.
+A page back within threshold passes and removes those two outputs.
+Run `mantis-browser check --pixel-update` to write or replace the baselines for the current platform and remove those two outputs.
+The normal check never writes baselines.
+The pixel screenshot shares the weight and shift settle window when either check runs, and waits its own 500 milliseconds otherwise.
+The check freezes CSS animations for the screenshot, so it cannot see animation the way a visitor does.
+Use the motion check for animation.
+The check captures the resting loaded page only.
+It cannot see hover or focus states.
+It cannot see script animation that paints after the settle, or canvas and video frames that change between runs.
+It runs only the 1280 by 720 viewport, so it cannot see layouts that break at other sizes.
+A repository updates its baselines by running the update flag on each platform it keeps and committing the result.
+Browser rejects invalid pixel settings with the same error as other invalid plan fields.
+
 ### Hooks
 
 The optional `hooks` field names a script relative to the repository root.
@@ -214,8 +250,9 @@ export const checks: Checks = async (page) =>
 | --- | --- | --- |
 | Clean run | 0 | Standard output names the routes checked. |
 | Docs-only skip or empty shard | 0 | Standard output says that no page was checked. |
-| Axe violation, keyboard finding, contrast finding, motion finding, weight finding, shift finding, or hook finding | 1 | Standard output names the route, rule, and element. A thrown hook reports rule `hook` and element `document`. A contrast finding also names the measured ratio and its threshold. A motion finding also names the animated property and its duration. A weight finding also names the budget, the measured bytes, and the largest resources. A shift finding also names the threshold, the measured score, and the elements that moved most. |
+| Axe violation, keyboard finding, contrast finding, motion finding, weight finding, shift finding, pixel finding, or hook finding | 1 | Standard output names the route, rule, and element. A thrown hook reports rule `hook` and element `document`. A contrast finding also names the measured ratio and its threshold. A motion finding also names the animated property and its duration. A weight finding also names the budget, the measured bytes, and the largest resources. A shift finding also names the threshold, the measured score, and the elements that moved most. A pixel finding also names the viewport, the written images, and either the changed dimensions or the threshold and measured share. |
 | Missing declared file | 1 | Standard output names the route and the declared file. |
+| Missing pixel baseline | 1 | Standard output names the route and the baseline file, and reports rule `pixel-missing`. |
 | Setup or config error | 2 | Standard error names the problem. Examples include missing Chromium, an invalid plan, and a hook without a named `checks` function. |
 
 ### Packed proof
@@ -251,6 +288,15 @@ The shift fixtures cover a stable page and a page whose late banner pushes text 
 The failing fixture names the route, the threshold, the measured score, and the elements that moved most.
 Each fixture also runs with no shift budget, which skips the check.
 For each shift fixture, the check logs the command time difference with the shift check on and off.
+The pixel fixtures cover a page matching its baseline, a page with a changed block, and a route without a baseline.
+They reject white padding that grows or shrinks either screenshot dimension, including when width and height change in opposite directions.
+The update flag writes the baselines for the current platform and removes stale actual and difference images.
+The normal check creates no baseline folder when baselines are missing and preserves existing baseline bytes when a page changes.
+An update without a pixel field creates no baseline.
+The failing fixture names the route, the viewport, the threshold, and the measured share, and writes the actual and difference images.
+The missing baseline fixture names the baseline file.
+Each fixture also runs with no pixel field, which skips the check.
+For each pixel fixture, the check logs the command time difference with the pixel check on and off.
 These assertions do not depend on Checks or the adapter comparison.
 
 The Linux `static` job runs the pack check through `bun run build`.

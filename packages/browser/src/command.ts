@@ -2,13 +2,14 @@
 import { dirname, isAbsolute, join, normalize, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { printCommandResult, readGitScope, type CommandResult } from "@avi2dg/mantis-shared";
+import { isPixelPlan, type PixelPlan } from "./pixel";
 import { readSite, routePathname, type Route } from "./site";
 import { isShiftPlan } from "./shift";
 import { isWeightPlan, type WeightBudget } from "./weight";
 
 const PLAN = "mantis.browser.json";
 const INVALID_PLAN = `invalid browser plan: ${PLAN}`;
-const USAGE = "usage: mantis-browser install | mantis-browser check [--base=<git-ref>] [--shard=<index>/<count>]";
+const USAGE = "usage: mantis-browser install | mantis-browser check [--base=<git-ref>] [--shard=<index>/<count>] [--pixel-update]";
 
 type Shard = { readonly index: number; readonly count: number };
 
@@ -24,11 +25,11 @@ function readArgs(args: readonly string[]) {
   try {
     const { values } = parseArgs({
       args: [...args],
-      options: { base: { type: "string" }, shard: { type: "string" } },
+      options: { base: { type: "string" }, shard: { type: "string" }, "pixel-update": { type: "boolean" } },
     });
     const shard = values.shard === undefined ? undefined : readShard(values.shard);
     if (values.base === "" || (values.shard !== undefined && shard === undefined)) return undefined;
-    return { base: values.base, shard };
+    return { base: values.base, shard, pixelUpdate: values["pixel-update"] ?? false };
   } catch {
     return undefined;
   }
@@ -45,6 +46,7 @@ type Plan = {
   readonly motion?: TogglePlan;
   readonly weight?: WeightBudget;
   readonly shift?: number;
+  readonly pixel?: PixelPlan;
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -85,8 +87,8 @@ function isTogglePlan(value: unknown): value is TogglePlan {
 
 function isPlan(value: unknown): value is Plan {
   if (!isObject(value)) return false;
-  const { site, routes, hooks, keyboard, contrast, motion, weight, shift } = value;
-  return Object.keys(value).every((key) => key === "site" || key === "routes" || key === "hooks" || key === "keyboard" || key === "contrast" || key === "motion" || key === "weight" || key === "shift")
+  const { site, routes, hooks, keyboard, contrast, motion, weight, shift, pixel } = value;
+  return Object.keys(value).every((key) => key === "site" || key === "routes" || key === "hooks" || key === "keyboard" || key === "contrast" || key === "motion" || key === "weight" || key === "shift" || key === "pixel")
     && typeof site === "string" && site.length > 0 && !site.includes("\0")
     && Array.isArray(routes) && routes.length > 0 && routes.every(isRouteEntry)
     && new Set(routes.map(({ path }) => routePathname(path))).size === routes.length
@@ -95,7 +97,8 @@ function isPlan(value: unknown): value is Plan {
     && (contrast === undefined || isTogglePlan(contrast))
     && (motion === undefined || isTogglePlan(motion))
     && (weight === undefined || isWeightPlan(weight))
-    && (shift === undefined || isShiftPlan(shift));
+    && (shift === undefined || isShiftPlan(shift))
+    && (pixel === undefined || isPixelPlan(pixel));
 }
 
 function result(kind: CommandResult["kind"], message: string): CommandResult {
@@ -151,6 +154,8 @@ async function run(args: readonly string[], directory: string): Promise<CheckRes
       motionExclusions: checkExclusions(plan.motion),
       weightBudget: plan.weight,
       shiftBudget: plan.shift,
+      pixelPlan: plan.pixel,
+      pixelUpdate: options.pixelUpdate,
     });
     if (outcome.kind === "invalid-plan") return result("refused", INVALID_PLAN);
     const { findings } = outcome;
