@@ -21,7 +21,7 @@
       "name": "@avi2dg/mantis-browser",
       "version": "0.0.0",
       "bin": {
-        "mantis-browser": "./dist/command.js",
+        "mantis-browser": "dist/command.js",
       },
       "dependencies": {
         "@axe-core/playwright": "4.14.1",
