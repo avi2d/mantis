@@ -1,0 +1,70 @@
+---
+kind: reference
+---
+# Core command
+
+The `mantis` command runs Core gates from a Git repository root with Bun and Git available.
+
+## Commands
+
+| Command | Work |
+| --- | --- |
+| `mantis check comments` | Runs only the comments gate. |
+| `mantis lint` | Runs the gates named in `lint.gates` once each. An empty suite is a refusal. |
+| `mantis --help` | Lists commands and gates without reading Git or config. |
+
+## Scope
+
+Both check commands accept `--scope tree` or `--scope change` and `--base <ref>`.
+Flags also accept `--scope=tree` and `--base=<ref>`.
+
+Tree scope reads tracked files at `HEAD`, without staged, unstaged, or untracked changes.
+Core uses tree scope when no base is supplied and refuses a base with explicit tree scope.
+
+Change scope compares `HEAD` with the unique merge base of the base ref and `HEAD`.
+A base alone selects change scope, and explicit change scope requires a base.
+Core refuses unresolved refs, shallow history, unrelated histories, ambiguous merge bases, and unreadable diffs.
+
+## Comments
+
+The gate checks regular files with extensions `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, and `.cts`.
+It reads the full file to tell comments from strings and reports only added or modified comments in change scope.
+It ignores deleted files and unchanged comments in a rename.
+Unreadable source is a refusal.
+
+| Rule | What it reports |
+| --- | --- |
+| `suppression` | TypeScript suppression directives and disable or ignore directives for ESLint, Oxlint, Stylelint, Biome, Prettier, and jscpd. |
+| `record-pointer` | Decision record references, issue and pull request references, and ticket keys with a configured prefix. |
+| `doc-block` | Comments that open with `/**`, except license headers. |
+
+Record pointers include uppercase `ADR-3` or `ADR 3`, `docs/adr` paths, `owner/repo#12`, and full issue or pull request URLs.
+Issue numbers need a repository name or an issue context such as `issue #12`, `PR #12`, `fixes #12`, or `closes #12`.
+The gate accepts ordinary prose such as `#000 on #fff`, `step #2 runs first`, and `adr 3 of the ladder`.
+
+## Config
+
+Core reads optional `mantis.core.json` from `HEAD` in either scope.
+It refuses unknown fields and duplicate gate names.
+
+| Key | Value |
+| --- | --- |
+| `lint.gates` | An array of gates to run with `mantis lint`. Only `comments` is available. |
+| `comments.trackerKeyPrefixes` | An array of prefixes such as `["TASK"]`. Each prefix starts with a letter and can contain ASCII letters, digits, underscores, and hyphens. |
+
+The package exports the editor schema at `@avi2dg/mantis/config.schema.json`.
+
+## Results
+
+| Exit | Stream | Meaning |
+| --- | --- | --- |
+| 0 | stdout | Help, a pass, or a skip with its reason. |
+| 1 | stdout | Findings with a rule, path, line, and fix. |
+| 2 | stderr | A refusal with the reason the command could not finish. Lint still writes any findings to stdout. |
+
+## Package check
+
+`bun run check:core-pack` installs the archive in a scratch directory and reports its files, installed npm graph, and config decoder size.
+The Linux job runs on pull requests, including docs-only changes.
+The macOS job runs on `main`, not on pull requests.
+The CI `checks` job requires both pack jobs when they run.

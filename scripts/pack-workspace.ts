@@ -11,20 +11,20 @@ async function runBun(args: readonly string[], cwd: string, signal: AbortSignal)
   if (exit !== 0) throw new Error(`bun ${args.join(" ")} exited with ${exit}`);
 }
 
-export async function packBrowser(archive: string, signal: AbortSignal): Promise<void> {
+export async function packWorkspacePackage(name: "browser" | "core", archive: string, signal: AbortSignal): Promise<void> {
   const output = resolve(archive);
-  const staging = await mkdtemp(join(dirname(output), "browser-package-"));
+  const staging = await mkdtemp(join(dirname(output), `${name}-package-`));
   try {
-    for (const name of ["browser", "shared"]) {
-      const source = join(packages, name);
-      const destination = join(staging, "packages", name);
+    for (const packageName of [name, "shared"]) {
+      const source = join(packages, packageName);
+      const destination = join(staging, "packages", packageName);
       await mkdir(destination, { recursive: true });
       await cp(join(source, "src"), join(destination, "src"), { recursive: true });
       await cp(join(source, "package.json"), join(destination, "package.json"));
     }
     await Bun.write(join(staging, "package.json"), JSON.stringify({ private: true, workspaces: ["packages/*"] }));
     await runBun(["install", "--ignore-scripts"], staging, signal);
-    await runBun(["pm", "pack", "--filename", output], join(staging, "packages/browser"), signal);
+    await runBun(["pm", "pack", "--filename", output], join(staging, "packages", name), signal);
   } finally {
     await rm(staging, { recursive: true, force: true });
   }

@@ -2,9 +2,13 @@ export type GitScope =
   | { readonly kind: "whole" }
   | { readonly kind: "changed"; readonly paths: readonly string[] };
 
+export function runGit(directory: string, args: readonly string[], input?: Uint8Array): { readonly success: boolean; readonly stdout: Uint8Array } {
+  return Bun.spawnSync(["git", ...args], { cwd: directory, stdin: input, stderr: "pipe" });
+}
+
 export function readGitScope(directory: string, base: string | undefined): GitScope {
   if (base === undefined) return { kind: "whole" };
-  const git = (args: readonly string[]) => Bun.spawnSync(["git", ...args], { cwd: directory, stderr: "pipe" });
+  const git = (args: readonly string[]) => runGit(directory, args);
   try {
     const ancestors = git(["merge-base", "--all", "--", base, "HEAD"]);
     if (!ancestors.success) return { kind: "whole" };
@@ -20,13 +24,14 @@ export function readGitScope(directory: string, base: string | undefined): GitSc
   }
 }
 
-export type CommandResult = {
-  readonly kind: "skipped" | "finding" | "refused";
-  readonly report: string;
-};
+export type CommandResult =
+  | { readonly kind: "skipped" | "finding"; readonly report: string }
+  | { readonly kind: "refused"; readonly report: string; readonly findings?: string };
 
-export function printCommandResult({ kind, report }: CommandResult): 0 | 1 | 2 {
+export function printCommandResult(result: CommandResult): 0 | 1 | 2 {
+  const { kind, report } = result;
   if (kind === "refused") {
+    if (result.findings !== undefined) console.log(result.findings);
     console.error(report);
     return 2;
   }

@@ -12,7 +12,7 @@ import { checkShift } from "./check-browser-shift";
 import { checkViewport } from "./check-browser-viewport";
 import { checkWeight } from "./check-browser-weight";
 import { bin, browserCase, browsers, command, consumer, fixturePage, git, project, run, scratch, stop } from "./browser-pack-harness";
-import { packBrowser } from "./pack-browser";
+import { packWorkspacePackage } from "./pack-workspace";
 
 async function checkStandaloneInstall(archive: string) {
   await Bun.write(join(consumer, "package.json"), JSON.stringify({ name: "mantis-browser-pack-consumer", private: true }));
@@ -367,7 +367,7 @@ async function checkDocsScope() {
 
 try {
   const archive = join(scratch, "browser.tgz");
-  await packBrowser(archive, stop.signal);
+  await packWorkspacePackage("browser", archive, stop.signal);
   await mkdir(consumer);
   await checkStandaloneInstall(archive);
   await checkPlan();

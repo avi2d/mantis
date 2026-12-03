@@ -1,6 +1,7 @@
 # Mantis
 
 Mantis is a Bun workspace for separately installable checks packages for TypeScript repositories.
+Core checks comments in committed JavaScript and TypeScript files.
 Browser runs axe-core, keyboard, contrast, motion, asset, weight, shift, and pixel checks, and optional repository hooks in headless Chromium against declared routes in a built site.
 Nothing in the workspace is published.
 
@@ -29,6 +30,15 @@ Run the checks from the workspace root:
 - Run `bun run check:checks-contract` to reproduce the observations about the published Checks package.
 - Run `bun run check:browser-pack` to install the Browser tarball with npm, download Chromium, and check the installed command against the pilot fixtures.
 - Run `bun run check:browser-adapters` to print a report-only comparison of the installed Browser commands.
+- Run `bun run check:core-pack` to install the Core tarball with npm outside the workspace and exercise the installed command.
+
+## Check comments with Core
+
+1. Install the Core tarball with `npm install <tarball>`.
+1. From a Git repository root with a commit, run `bunx --no-install mantis check comments`.
+
+To enroll the gate in `mantis lint`, commit `mantis.core.json` with `{"lint":{"gates":["comments"]}}`.
+See the [Core command reference](docs/core-command.md) for scope, rules, and exits.
 
 ## Check a built site with Browser
 
@@ -60,10 +70,11 @@ See the [Browser plan and exit codes](docs/browser-pilot.md#browser-command) for
 | Path | What it holds |
 | --- | --- |
 | `packages/browser` | The private `@avi2dg/mantis-browser` package. |
-| `packages/shared` | Git scope and command results. Browser bundles the code it uses from this private package. |
+| `packages/core` | The private `@avi2dg/mantis` package. |
+| `packages/shared` | Git and command result helpers that Core and Browser bundle. |
 
-The package plan also names Core, Test, and Actions.
-None has a workspace package yet.
+The package plan also names Test and CI Actions.
+Neither has a workspace package.
 
 ## Related topics
 
