@@ -146,7 +146,10 @@ function advance(scan: Scan): "continue" | "nested" | "complete" | "incomplete" 
   if (scan === null) return "incomplete";
   const { active, stationary, trapped } = scan.observeFocus();
   if (active === null) return scan.atBoundary() ? "complete" : "continue";
-  if (active instanceof HTMLIFrameElement || active.shadowRoot?.activeElement) return "nested";
+  if (active instanceof HTMLIFrameElement || active.shadowRoot?.activeElement) {
+    scan.visited.add(active);
+    return "nested";
+  }
   if (stationary) {
     if (!trapped) return "continue";
     if (scan.excluded.has(active)) return "incomplete";

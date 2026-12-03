@@ -63,6 +63,7 @@ The check sets the Tab budget from the number of candidate controls, with room f
 Tab presses inside frames and open shadow roots use a separate budget of 1,000 presses.
 If the budget runs out, the check does not report unvisited controls as unreachable.
 It checks the main document, not the contents of frames or shadow roots.
+A frame element or a shadow host counts as reached when Tab focus enters its content.
 After finishing finite animations, the check compares computed styles with and without focus.
 On the focused element, it compares the outline, box shadow, border, background color, text color, and text decoration line.
 On rendered `::before` and `::after` pseudo-elements, it compares the outline, box shadow, and border.
@@ -264,6 +265,7 @@ A hook checks that the stylesheet loads and that no Tab press has reached the pa
 The hook also reports a heading finding.
 The keyboard fixtures cover native date and time segments, closed-shadow controls, and animated element and pseudo-element focus rings.
 They also cover many reachable links and roving composite widgets.
+A shadow host that delegates focus and an iframe with tabindex pass when Tab enters their content.
 The failing fixtures hold an unreachable nested widget, an unreachable button, a button without a focus indicator, and a Tab trap.
 They also check that Tab stops inside frames and open shadow roots do not hide later focus findings.
 The check asserts the exit codes, output streams, and reported routes.
