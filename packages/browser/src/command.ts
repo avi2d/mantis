@@ -2,6 +2,7 @@
 import { dirname, isAbsolute, join, normalize, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { printCommandResult, readGitScope, type CommandResult } from "@avi2dg/mantis-shared";
+import { isAssetPlan, type AssetPlan } from "./assets";
 import { isPixelPlan, type PixelPlan } from "./pixel";
 import { readSite, routePathname, type Route } from "./site";
 import { isShiftPlan } from "./shift";
@@ -45,7 +46,7 @@ type Plan = {
   readonly keyboard?: TogglePlan;
   readonly contrast?: TogglePlan;
   readonly motion?: TogglePlan;
-  readonly assets?: boolean;
+  readonly assets?: AssetPlan;
   readonly weight?: WeightBudget;
   readonly shift?: number;
   readonly pixel?: PixelPlan;
@@ -99,7 +100,7 @@ function isPlan(value: unknown): value is Plan {
     && (keyboard === undefined || isTogglePlan(keyboard))
     && (contrast === undefined || isTogglePlan(contrast))
     && (motion === undefined || isTogglePlan(motion))
-    && (assets === undefined || typeof assets === "boolean")
+    && (assets === undefined || isAssetPlan(assets))
     && (weight === undefined || isWeightPlan(weight))
     && (shift === undefined || isShiftPlan(shift))
     && (pixel === undefined || isPixelPlan(pixel))
@@ -157,7 +158,7 @@ async function run(args: readonly string[], directory: string): Promise<CheckRes
       keyboardExclusions: checkExclusions(plan.keyboard),
       contrastExclusions: checkExclusions(plan.contrast),
       motionExclusions: checkExclusions(plan.motion),
-      assets: plan.assets === true,
+      assets: plan.assets ?? false,
       weightBudget: plan.weight,
       shiftBudget: plan.shift,
       pixelPlan: plan.pixel,

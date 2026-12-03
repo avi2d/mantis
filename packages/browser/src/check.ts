@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
 import { chromium, type Browser, type Page } from "playwright-core";
-import { watchAssets } from "./assets";
+import { watchAssets, type AssetPlan } from "./assets";
 import type { Checks, HookFinding } from "./hooks";
 import { checkIncompleteContrast, createFocusedContrast } from "./contrast";
 import { checkKeyboard } from "./keyboard";
@@ -19,7 +19,7 @@ type PageSettings = {
   readonly keyboardExclusions: readonly string[] | undefined;
   readonly contrastExclusions: readonly string[] | undefined;
   readonly motionExclusions: readonly string[] | undefined;
-  readonly assets: boolean;
+  readonly assets: AssetPlan;
   readonly weightBudget: WeightBudget | undefined;
   readonly shiftBudget: number | undefined;
   readonly pixelPlan: PixelPlan | undefined;
@@ -183,25 +183,28 @@ async function checkPage(
 ): Promise<Findings> {
   const shiftWatch = shiftBudget === undefined ? undefined : { budget: shiftBudget, ...await watchShift(page) };
   const weightWatch = weightBudget === undefined ? undefined : { budget: weightBudget, ...watchWeight(page) };
-  const readAssets = assets ? watchAssets(page) : undefined;
+  const readAssets = assets === false ? undefined : watchAssets(page, assets, url.origin);
   const response = await page.goto(new URL(route.path, url).href);
   if (!response?.ok()) {
     throw new Error(`cannot open route ${JSON.stringify(route.path)} (HTTP ${response?.status() ?? "no response"})`);
   }
   const { record: recordMotion, reports: motionReports } = createMotionRecorder(route);
-  if (!await readLoadMotion(page, recordMotion, motionExclusions)) return { kind: "invalid-plan" } as const;
-  const settled = weightWatch !== undefined || shiftWatch !== undefined;
-  const [[measurements, pixels], assetFindings] = await Promise.all([
-    finishLoadMeasurements(route, weightWatch, shiftWatch).then(async (loadFindings) =>
-      [loadFindings, await readPixelFindings(page, route, directory, pixelPlan, pixelUpdate, viewport, settled)] as const),
+  const [load, assetFindings] = await Promise.all([
+    (async () => {
+      if (!await readLoadMotion(page, recordMotion, motionExclusions)) return undefined;
+      const measurements = await finishLoadMeasurements(route, weightWatch, shiftWatch);
+      const settled = weightWatch !== undefined || shiftWatch !== undefined;
+      const pixels = await readPixelFindings(page, route, directory, pixelPlan, pixelUpdate, viewport, settled);
+      return { measurements, pixels };
+    })(),
     readAssets?.() ?? [],
   ]);
+  if (load === undefined) return { kind: "invalid-plan" } as const;
   const analyzed = await new AxeBuilder({ page }).analyze();
   const findings = analyzed.violations.flatMap(({ id, help, nodes }) =>
     nodes.map(({ target }) => formatFinding(route, id, JSON.stringify(target), help)));
   findings.push(...assetFindings.map(({ rule, element, message }) => formatFinding(route, rule, JSON.stringify(element), message)));
-  findings.push(...measurements);
-  findings.push(...pixels);
+  findings.push(...load.measurements, ...load.pixels);
   if (checks !== undefined) findings.push(...await checkHook(page, route, checks));
   const contrast = await readContrast(page, route, analyzed, contrastExclusions);
   if (contrast.kind === "invalid-plan") return contrast;
