@@ -1,5 +1,34 @@
 import type { FixtureRepo } from "./core-pack-fixtures";
 
+export async function templatesFixture({ commit, check, git }: FixtureRepo): Promise<void> {
+  const gate = ["check", "docs"];
+  const incomplete = "# Store configs\n\n## Status\n\nAccepted.\n\n## Context\n\nBuilds need a default.\n";
+  const config = (path: string) => JSON.stringify({ docs: { templates: [{ path, template: "adr" }] } });
+  await commit({ "decision.md": incomplete, "notes.md": "No outline required.\n" });
+  const base = await git("rev-parse", "HEAD");
+  await commit({ "mantis.core.json": config("decision.md") });
+  await check("rejects an unchanged record missing Decision when a template assignment is added", [...gate, "--base", base], {
+    exit: 1, stdout: 'mantis: docs [template-outline] decision.md:1: Add the "Decision" section required by the adr template.\n', stderr: "",
+  });
+  await commit({ "decision.md": incomplete + "\n## Decision\n\nUse a tracked config.\n" });
+  await check("does not impose a template on unassigned notes", gate, {
+    exit: 0, stdout: "mantis: docs (tree): checked 2 Markdown files; no findings\n", stderr: "",
+  });
+  const beforeDelete = await git("rev-parse", "HEAD");
+  await git("rm", "decision.md");
+  await git("commit", "-qm", "Remove the declared document");
+  await check("refuses a missing assigned document instead of skipping it", [...gate, "--base", beforeDelete], {
+    exit: 2, stdout: "", stderr: 'mantis: docs (change): docs.templates must name a tracked Markdown file: "decision.md".\n',
+  });
+  await check("does not require assigned docs when only comments runs", ["check", "comments"], {
+    exit: 0, stdout: "mantis: comments (tree): skipped; no tracked JavaScript or TypeScript files\n", stderr: "",
+  });
+  await commit({ "mantis.core.json": '{"docs":{"templates":[{"path":"notes.md","template":"adr"},{"path":"notes.md","template":"reference"}]}}' });
+  await check("refuses two different template assignments for one path", gate, {
+    exit: 2, stdout: "", stderr: 'mantis: mantis.core.json has an invalid value at "docs.templates". See the Core config schema.\n',
+  });
+}
+
 export async function docsFixture({ commit, check, git, write }: FixtureRepo): Promise<void> {
   await commit({
     "guide.md": "# Guide\n\n[Open][manual]\n\n[manual]: manual.md#install-now\n",

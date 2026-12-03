@@ -8,7 +8,7 @@ import {
 } from "./core-pack-fixtures";
 import { adrIndexFixture } from "./core-adr-fixtures";
 import { copyFixture, cssSizeFixture } from "./core-budget-fixtures";
-import { docsFixture } from "./core-docs-fixtures";
+import { docsFixture, templatesFixture } from "./core-docs-fixtures";
 import { suppressionsFixture } from "./core-suppressions-fixtures";
 import { packWorkspacePackage } from "./pack-workspace";
 
@@ -46,11 +46,13 @@ async function command(args: readonly string[], cwd: string): Promise<string> {
   return stdout.trim();
 }
 
+const templateNames = ["adr", "changelog", "explanation", "how-to", "readme", "reference", "tutorial", "vision"];
+
 async function inspectArchive() {
   const paths = (await command(["tar", "-tzf", archive], scratch)).split("\n").sort();
   const chunks = /^package\/dist\/(?:command|config|comments|docs|adr-index|copy|css-size|suppressions)-[a-z0-9]+\.js$/;
   const fixed = ["package/package.json", "package/dist/command.js", "package/dist/config.schema.json",
-    "package/dist/THIRD-PARTY-NOTICES.txt"].sort();
+    "package/dist/THIRD-PARTY-NOTICES.txt", ...templateNames.map((name) => `package/dist/templates/${name}.md`)].sort();
   deepEqual(paths.filter((path) => !chunks.test(path)), fixed, "archive exposes only the bin, schema, notices, and JS chunks");
   const lazy = paths.filter((path) => /^package\/dist\/(?:config|comments|docs|adr-index|copy|css-size|suppressions)-/.test(path));
   equal(lazy.length, 7, "the config decoder and each gate ship as lazy chunks");
@@ -82,6 +84,14 @@ async function checkPublicImports(lazyChunks: readonly string[]) {
   ok(typeof document === "object" && document !== null && "$schema" in document && "additionalProperties" in document);
   equal(document.$schema, "https://json-schema.org/draft/2020-12/schema");
   equal(document.additionalProperties, false);
+  const templates = await command([process.execPath, "-e",
+    `for (const name of process.argv.slice(1)) {
+      const url = import.meta.resolve("@avi2dg/mantis/templates/" + name + ".md");
+      const text = await Bun.file(new URL(url)).text();
+      if (!text.startsWith("# ")) throw new Error("Missing template title: " + name);
+      console.log(name);
+    }`, ...templateNames], consumer);
+  deepEqual(templates.split("\n"), templateNames, "all generic templates resolve through the installed package exports");
   const decoder = lazyChunks.find((path) => path.startsWith("dist/config-"));
   ok(decoder);
   console.log(`Installed config decoder chunk: ${Bun.file(join(installed, decoder)).size} bytes`);
@@ -164,7 +174,7 @@ try {
   const lazyChunks = await inspectArchive();
   await install();
   await checkPublicImports(lazyChunks);
-  for (const fixture of [suppressionsFixture, cssSizeFixture, copyFixture, adrIndexFixture, docsFixture, recordPointersFixture, batchFixture, commentsFixture, snapshotFixture, changesFixture, configFixture, historyFixture]) {
+  for (const fixture of [templatesFixture, suppressionsFixture, cssSizeFixture, copyFixture, adrIndexFixture, docsFixture, recordPointersFixture, batchFixture, commentsFixture, snapshotFixture, changesFixture, configFixture, historyFixture]) {
     await fixture(await fixtureRepo());
   }
   await checkTruncatedGitOutput();
