@@ -77,6 +77,15 @@ Empty files have zero lines, blank lines count, and a line ending after the last
 A file can use the full line limit.
 The gate uses the same pattern and change-scope rules as `copy`.
 
+## Native suppressions
+
+The `suppressions` gate reads tracked `oxlint-suppressions.json` and `stylelint-suppressions.json` files at the repository root.
+It does not run either linter or write suppression files.
+Tree scope reports each positive count.
+Change scope reports new or larger counts for each tool, file, and rule.
+A missing native file provides no counts.
+If neither snapshot has a native file, the gate skips.
+
 ## Config
 
 Core reads optional `mantis.core.json` from `HEAD` in either scope.
@@ -84,7 +93,7 @@ It refuses unknown fields and duplicate gate names.
 
 | Key | Value |
 | --- | --- |
-| `lint.gates` | An array of gates to run with `mantis lint`. Available gates are `comments`, `docs`, `adr-index`, `copy`, and `css-size`. |
+| `lint.gates` | An array of gates to run with `mantis lint`. Available gates are `comments`, `docs`, `adr-index`, `copy`, `css-size`, and `suppressions`. |
 | `comments.trackerKeyPrefixes` | An array of prefixes such as `["TASK"]`. Each prefix starts with a letter and can contain ASCII letters, digits, underscores, and hyphens. |
 
 | `adrIndex.directory` | The repository-relative directory that holds the records. |
@@ -103,7 +112,7 @@ The package exports the editor schema at `@avi2dg/mantis/config.schema.json`.
 | Exit | Stream | Meaning |
 | --- | --- | --- |
 | 0 | stdout | Help, a pass, or a skip with its reason. |
-| 1 | stdout | Findings with a rule, path, line, and fix. |
+| 1 | stdout | Findings with a rule, path, and fix. The output includes a line when the gate knows one. |
 | 2 | stderr | A refusal with the reason the command could not finish. Lint still writes any findings to stdout. |
 
 ## Package check

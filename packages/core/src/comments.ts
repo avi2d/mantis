@@ -78,8 +78,6 @@ function findInFile(
   return findings;
 }
 
-const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
-
 function* sourceFiles(snapshot: Snapshot) {
   const { scope } = snapshot;
   const paths = scope.kind === "tree" ? snapshot.entries.keys() : scope.previous.keys();
@@ -109,10 +107,7 @@ export function checkComments(snapshot: Snapshot, config: { readonly comments?: 
     files += 1;
     findings.push(...findInFile(path, source, changes, tracker));
   }
-  if (findings.length > 0) {
-    findings.sort((a, b) => compare(a.path, b.path) || a.line - b.line || compare(a.rule, b.rule));
-    return { kind: "finding", findings };
-  }
+  if (findings.length > 0) return { kind: "finding", findings };
   if (files === 0) {
     return {
       kind: "skip",

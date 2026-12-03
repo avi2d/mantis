@@ -6,12 +6,12 @@ export default defineConfig({
     "^packages/core/src/(command|write-schema)[.]ts$",
     "^packages/shared/src/index[.]ts$",
   ],
-  devOnly: ["^tests/", "^packages/core/src/(?:comments|comment-settings|config|markdown|html|write-schema|policy-settings)[.]ts$"],
+  devOnly: ["^tests/", "^packages/core/src/(?:comments|comment-settings|config|markdown|html|write-schema|policy-settings|suppressions)[.]ts$"],
   forbidden: [
     {
       name: "core-only-imports-bundled-dev-dependencies",
       severity: "error",
-      from: { path: "^packages/core/src/(?:comments|comment-settings|config|markdown|html|write-schema|policy-settings)[.]ts$" },
+      from: { path: "^packages/core/src/(?:comments|comment-settings|config|markdown|html|write-schema|policy-settings|suppressions)[.]ts$" },
       to: {
         dependencyTypes: ["npm-dev"],
         dependencyTypesNot: ["type-only", "aliased-workspace"],

@@ -1,6 +1,6 @@
 export type Finding = {
   readonly path: string;
-  readonly line: number;
+  readonly line?: number;
   readonly rule: string;
   readonly fix: string;
 };

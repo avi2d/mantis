@@ -46,9 +46,10 @@ async function runGate(name: GateName, snapshot: Snapshot, config: Config, outpu
       return;
     }
     const ordered = [...result.findings].sort((a, b) =>
-      compareText(a.path, b.path) || a.line - b.line || compareText(a.rule, b.rule));
+      compareText(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0) || compareText(a.rule, b.rule));
     for (const { path, line, rule, fix } of ordered) {
-      output.findings.push(`mantis: ${name} [${rule}] ${printablePath(path)}:${line}: ${fix}`);
+      const location = line === undefined ? printablePath(path) : `${printablePath(path)}:${line}`;
+      output.findings.push(`mantis: ${name} [${rule}] ${location}: ${fix}`);
     }
   } catch (error) {
     output.refusals.push(`${label}: ${error instanceof Error ? error.message : "Could not run the gate."}`);

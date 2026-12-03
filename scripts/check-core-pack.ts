@@ -48,12 +48,12 @@ async function command(args: readonly string[], cwd: string): Promise<string> {
 
 async function inspectArchive() {
   const paths = (await command(["tar", "-tzf", archive], scratch)).split("\n").sort();
-  const chunks = /^package\/dist\/(?:command|config|comments|docs|adr-index|copy|css-size)-[a-z0-9]+\.js$/;
+  const chunks = /^package\/dist\/(?:command|config|comments|docs|adr-index|copy|css-size|suppressions)-[a-z0-9]+\.js$/;
   const fixed = ["package/package.json", "package/dist/command.js", "package/dist/config.schema.json",
     "package/dist/THIRD-PARTY-NOTICES.txt"].sort();
   deepEqual(paths.filter((path) => !chunks.test(path)), fixed, "archive exposes only the bin, schema, notices, and JS chunks");
-  const lazy = paths.filter((path) => /^package\/dist\/(?:config|comments|docs|adr-index|copy|css-size)-/.test(path));
-  equal(lazy.length, 6, "the config decoder and each gate ship as lazy chunks");
+  const lazy = paths.filter((path) => /^package\/dist\/(?:config|comments|docs|adr-index|copy|css-size|suppressions)-/.test(path));
+  equal(lazy.length, 7, "the config decoder and each gate ship as lazy chunks");
   console.log(`Core archive: ${Bun.file(archive).size} bytes\n${paths.join("\n")}`);
   return lazy.map((path) => path.slice("package/".length));
 }
@@ -92,7 +92,7 @@ async function checkPublicImports(lazyChunks: readonly string[]) {
     assertCase("help does not read Git, decode config, or load the gate", actual, {
       exit: 0,
       stdout: "mantis: usage: mantis check <gate> | mantis lint | mantis --help\n"
-        + "Scope options: [--scope change|tree] [--base <git-ref>]\nGates: comments, adr-index, copy, css-size, docs\n",
+        + "Scope options: [--scope change|tree] [--base <git-ref>]\nGates: comments, adr-index, copy, css-size, docs, suppressions\n",
       stderr: "",
     });
   } finally {
