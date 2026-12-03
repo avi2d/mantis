@@ -40,9 +40,9 @@ export async function checks(page) {
 async function checkPixelSize() {
   const baselines = "viewport-pixels";
   const directory = join(baselines, process.platform);
-  const baseline = "viewport@1440x900.png";
-  const actual = "viewport@1440x900.actual.png";
-  const diff = "viewport@1440x900.diff.png";
+  const baseline = "route-adfcb1fd29a0e5b19d741bc411baf71567cfffa0155c94c6524b90dfa5e1fe48@1440x900.png";
+  const actual = "route-adfcb1fd29a0e5b19d741bc411baf71567cfffa0155c94c6524b90dfa5e1fe48@1440x900.actual.png";
+  const diff = "route-adfcb1fd29a0e5b19d741bc411baf71567cfffa0155c94c6524b90dfa5e1fe48@1440x900.diff.png";
   await Bun.write(config, JSON.stringify({ ...plan, viewport, pixel: { baselines, threshold: 0 } }));
   await Bun.write(page, fixturePage(""));
   await browserCase("a missing baseline names the declared viewport instead of the default", [], 1, "stdout",

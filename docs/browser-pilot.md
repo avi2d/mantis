@@ -244,7 +244,7 @@ If `pixel` is absent, the check does not run and adds no time.
 Each finding names the selected viewport size.
 Baselines are kept per platform under the folder, because font rendering differs by platform.
 A run on Linux reads `pixel/linux`, and a run on macOS reads `pixel/darwin`.
-Each baseline file uses the name `route-<sha256>@1280x720.png`.
+Each baseline file uses the name `route-<sha256>@<width>x<height>.png`, for example `@1280x720.png` at the default size.
 The hash covers the full URL pathname, including a trailing slash, so `/docs/` and `/docs/index` use different files.
 If your baselines use the old file names, rerun the check with `--pixel-update` on each platform you keep.
 Review the new images before removing the old ones.
