@@ -3,7 +3,8 @@
 Mantis is a Bun workspace for separately installable checks packages for TypeScript repositories.
 Core checks committed files for banned comments, broken Markdown links, and policy violations in declared docs and code.
 Browser runs axe-core, keyboard, contrast, motion, asset, weight, shift, and pixel checks, and optional repository hooks in headless Chromium against declared routes in a built site.
-Nothing in the workspace is published.
+The release workflow publishes Browser to npm.
+Core and Shared stay private.
 
 ## Before you begin
 
@@ -43,10 +44,10 @@ See the [Core command reference](docs/core-command.md) for scope, rules, and exi
 
 ## Check a built site with Browser
 
-1. Install the Browser tarball with `npm install <tarball>`.
-1. Run `bunx mantis-browser install` to download headless Chromium.
+1. Run `npm install --save-dev @avi2dg/mantis-browser`.
+1. Run `bunx --no-install mantis-browser install` to download headless Chromium.
 1. Build your site and declare its built files in `mantis.browser.json`.
-1. Run `bunx mantis-browser check` from your repository root.
+1. Run `bunx --no-install mantis-browser check` from your repository root.
 
 Set `viewport` in `mantis.browser.json` to run the built-in checks at a different size.
 The keyboard check is on by default.
@@ -70,7 +71,7 @@ See the [Browser plan and exit codes](docs/browser-pilot.md#browser-command) for
 
 | Path | What it holds |
 | --- | --- |
-| `packages/browser` | The private `@avi2dg/mantis-browser` package. |
+| `packages/browser` | The `@avi2dg/mantis-browser` package. |
 | `packages/core` | The private `@avi2dg/mantis` package. |
 | `packages/shared` | Git and command result helpers that Core and Browser bundle. |
 

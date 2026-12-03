@@ -1,6 +1,8 @@
 {
   "name": "mantis",
+  "version": "0.0.0",
   "private": true,
+  "repository": "https://github.com/avi2d/mantis",
   "author": {
     "name": "avi2d",
     "email": "avi2dg@gmail.com"
@@ -11,7 +13,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "bun run check:browser-pack && bun run check:checks-contract",
+    "build": "bun run check:browser-pack && bun run check:checks-contract && bun scripts/write-changelog.ts",
     "check:checks-contract": "bun scripts/check-checks-contract.ts",
     "check:browser-adapters": "bun scripts/check-checks-contract.ts --compare-mantis",
     "lint": "oxlint && checks-lint --full",

@@ -1,16 +1,25 @@
 {
   "name": "@avi2dg/mantis-browser",
   "version": "0.0.0",
-  "private": true,
+  "description": "Checks built sites in headless Chromium.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/avi2d/mantis.git",
+    "directory": "packages/browser"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
     "./hooks": "./src/hooks.ts"
   },
   "bin": {
-    "mantis-browser": "./dist/command.js"
+    "mantis-browser": "dist/command.js"
   },
-  "files": ["src/index.ts", "src/hooks.ts", "dist/command.js"],
+  "files": ["src/index.ts", "src/hooks.ts", "dist/command.js", "THIRD-PARTY-LICENSES"],
   "scripts": {
     "prepack": "bun build src/command.ts --target=bun --external playwright-core --external @axe-core/playwright --outfile=dist/command.js"
   },
