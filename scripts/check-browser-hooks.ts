@@ -27,9 +27,21 @@ export async function runLiveScenario(page: Parameters<Checks>[0]) {
 }
 `);
     await Bun.write(join(project, "hooks.ts"), `
+import type { Checks } from "@avi2dg/mantis-browser/hooks";
 import { runLiveScenario } from "./live-scenario";
 
-export const checks = [{ name: "live heading", run: runLiveScenario }];
+export const checks: Checks = async (page) => {
+  const browser = page.context().browser();
+  if (!browser) throw new Error("The live scenario needs a browser");
+
+  const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
+  try {
+    await runLiveScenario(await context.newPage());
+    return [];
+  } finally {
+    await context.close();
+  }
+};
 `);
     await Bun.write(config, JSON.stringify(plan));
     const passing = await browserCase("passing live scenario exits cleanly instead of refusing the hook", [], 0, "stdout",
