@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, normalize, sep } from "node:path";
 import { PNG } from "pngjs";
 import pixelmatch from "pixelmatch";
 import type { Page } from "playwright-core";
-import type { Route } from "./site";
+import { routePathname, type Route } from "./site";
 import type { Viewport } from "./viewport";
 
 export const PIXEL_SETTLE_MS = 500;
@@ -33,9 +34,8 @@ export function isPixelPlan(value: unknown): value is PixelPlan {
 }
 
 function baselineFile(path: string, viewportName: string): string {
-  if (path === "/") return "index@" + viewportName + ".png";
-  const rest = path.slice(1);
-  return (rest.endsWith("/") ? rest + "index" : rest) + "@" + viewportName + ".png";
+  const key = createHash("sha256").update(routePathname(path)).digest("hex");
+  return "route-" + key + "@" + viewportName + ".png";
 }
 
 function outputFile(absolute: string, suffix: string): string {
