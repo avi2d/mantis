@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
 import { chromium, type Browser, type Page } from "playwright-core";
+import { watchAssets } from "./assets";
 import type { Checks, HookFinding } from "./hooks";
 import { checkIncompleteContrast, createFocusedContrast } from "./contrast";
 import { checkKeyboard } from "./keyboard";
@@ -13,16 +14,17 @@ import { findWeightExcess, watchWeight, type WeightBudget, type WeightRead } fro
 import { serveSite, type BuiltSite, type Route } from "./site";
 
 type UncheckedHook = (...args: Parameters<Checks>) => unknown;
-type Exclusions = {
+type PageSettings = {
   readonly keyboardExclusions: readonly string[] | undefined;
   readonly contrastExclusions: readonly string[] | undefined;
   readonly motionExclusions: readonly string[] | undefined;
+  readonly assets: boolean;
   readonly weightBudget: WeightBudget | undefined;
   readonly shiftBudget: number | undefined;
   readonly pixelPlan: PixelPlan | undefined;
   readonly pixelUpdate: boolean;
 };
-type PageOptions = Exclusions & { readonly checks: UncheckedHook | undefined };
+type PageOptions = PageSettings & { readonly checks: UncheckedHook | undefined };
 type Findings = { readonly kind: "checked"; readonly findings: readonly string[] }
   | { readonly kind: "invalid-plan" };
 
@@ -174,22 +176,27 @@ async function checkPage(
   url: URL,
   route: Route,
   directory: string,
-  { checks, keyboardExclusions, contrastExclusions, motionExclusions, weightBudget, shiftBudget, pixelPlan, pixelUpdate }: PageOptions,
+  { checks, keyboardExclusions, contrastExclusions, motionExclusions, assets, weightBudget, shiftBudget, pixelPlan, pixelUpdate }: PageOptions,
 ): Promise<Findings> {
   const shiftWatch = shiftBudget === undefined ? undefined : { budget: shiftBudget, ...await watchShift(page) };
   const weightWatch = weightBudget === undefined ? undefined : { budget: weightBudget, ...watchWeight(page) };
+  const readAssets = assets ? watchAssets(page, url.origin) : undefined;
   const response = await page.goto(new URL(route.path, url).href);
   if (!response?.ok()) {
     throw new Error(`cannot open route ${JSON.stringify(route.path)} (HTTP ${response?.status() ?? "no response"})`);
   }
   const { record: recordMotion, reports: motionReports } = createMotionRecorder(route);
   if (!await readLoadMotion(page, recordMotion, motionExclusions)) return { kind: "invalid-plan" } as const;
-  const measurements = await finishLoadMeasurements(route, weightWatch, shiftWatch);
   const settled = weightWatch !== undefined || shiftWatch !== undefined;
-  const pixels = await readPixelFindings(page, route, directory, pixelPlan, pixelUpdate, settled);
+  const [[measurements, pixels], assetFindings] = await Promise.all([
+    finishLoadMeasurements(route, weightWatch, shiftWatch).then(async (loadFindings) =>
+      [loadFindings, await readPixelFindings(page, route, directory, pixelPlan, pixelUpdate, settled)] as const),
+    readAssets?.() ?? [],
+  ]);
   const analyzed = await new AxeBuilder({ page }).analyze();
   const findings = analyzed.violations.flatMap(({ id, help, nodes }) =>
     nodes.map(({ target }) => formatFinding(route, id, JSON.stringify(target), help)));
+  findings.push(...assetFindings.map(({ rule, element, message }) => formatFinding(route, rule, JSON.stringify(element), message)));
   findings.push(...measurements);
   findings.push(...pixels);
   if (checks !== undefined) findings.push(...await checkHook(page, route, checks));
@@ -239,7 +246,7 @@ export async function checkRoutes(
   site: BuiltSite,
   routes: readonly Route[],
   directory: string,
-  { hookScript, ...exclusions }: Exclusions & { readonly hookScript: string | undefined },
+  { hookScript, ...settings }: PageSettings & { readonly hookScript: string | undefined },
 ): Promise<Findings> {
   const checks = hookScript === undefined ? undefined : await loadHook(directory, hookScript);
   const server = serveSite(site);
@@ -248,7 +255,7 @@ export async function checkRoutes(
     try {
       const findings: string[] = [];
       for (const route of routes) {
-        const outcome = await checkRoute(browser, server.url, route, directory, { checks, ...exclusions });
+        const outcome = await checkRoute(browser, server.url, route, directory, { checks, ...settings });
         if (outcome.kind === "invalid-plan") return outcome;
         findings.push(...outcome.findings);
       }

@@ -1,7 +1,7 @@
 # Mantis
 
 Mantis is a Bun workspace for separately installable checks packages for TypeScript repositories.
-Browser runs axe-core, keyboard, contrast, motion, weight, shift, and pixel checks, and optional repository hooks in headless Chromium against declared routes in a built site.
+Browser runs axe-core, keyboard, contrast, motion, asset, weight, shift, and pixel checks, and optional repository hooks in headless Chromium against declared routes in a built site.
 Nothing in the workspace is published.
 
 ## Before you begin
@@ -48,7 +48,7 @@ The pixel check runs only when `pixel` sets the baseline folder and the maximum 
 Set the folder holding per platform baselines and the share a route may differ in `mantis.browser.json`.
 Run `mantis-browser check --pixel-update` to write the baselines for the current platform.
 
-See the [Browser plan and exit codes](docs/browser-pilot.md#browser-command) for route mapping, keyboard rules, contrast rules, motion rules, weight rules, shift rules, pixel rules, hooks, and flags.
+See the [Browser plan and exit codes](docs/browser-pilot.md#browser-command) for route mapping, keyboard rules, contrast rules, motion rules, asset rules, weight rules, shift rules, pixel rules, hooks, and flags.
 
 ## Where things are
 
