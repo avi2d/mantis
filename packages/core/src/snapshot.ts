@@ -111,6 +111,21 @@ function readChanges(directory: string, ancestor: string, head: string, before: 
   return previous;
 }
 
+function parseHunks(section: string, problem: string): ChangedLines[] {
+  const changes: ChangedLines[] = [];
+  for (const header of section.split("\n").filter((text) => text.startsWith("@@"))) {
+    const match = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(header);
+    if (!match) throw new Error(problem);
+    const start = Number(match[1]);
+    const count = Number(match[2] || "1");
+    const last = start + count - 1;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(count) || !Number.isSafeInteger(last)
+      || (count > 0 && start === 0)) throw new Error(problem);
+    changes.push(count === 0 ? { kind: "removed", after: start } : { kind: "added", first: start, last });
+  }
+  return changes;
+}
+
 function readChangedLines(directory: string, ancestor: string, head: string) {
   const problem = "Could not read changed lines.";
   const patch = new TextDecoder("latin1").decode(gitOutput(directory, [
@@ -125,18 +140,7 @@ function readChangedLines(directory: string, ancestor: string, head: string) {
       if (/^@@ /m.test(section)) throw new Error(problem);
       continue;
     }
-    const changes: ChangedLines[] = [];
-    for (const line of section.split("\n").filter((line) => line.startsWith("@@"))) {
-      const match = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
-      if (!match) throw new Error(problem);
-      const start = Number(match[1]);
-      const count = Number(match[2] ?? "1");
-      const last = start + count - 1;
-      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(count) || !Number.isSafeInteger(last)
-        || (count > 0 && start === 0)) throw new Error(problem);
-      changes.push(count === 0 ? { kind: "removed", after: start } : { kind: "added", first: start, last });
-    }
-    ranges.set(`${index[1]}:${index[2]}`, changes);
+    ranges.set(`${index[1]}:${index[2]}`, parseHunks(section, problem));
   }
   return (before: Entry, after: Entry): readonly ChangedLines[] => {
     if (before.oid === after.oid) return [];

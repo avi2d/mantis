@@ -1,7 +1,6 @@
 ---
 kind: reference
 ---
-
 # Core command
 
 The `mantis` command runs Core gates from a Git repository root with Bun and Git available.
