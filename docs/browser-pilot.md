@@ -62,12 +62,8 @@ The check stops when focus wraps, stays on one element for ten consecutive press
 The check sets the Tab budget from the number of candidate controls, with room for native controls with internal Tab stops.
 Tab presses inside frames and open shadow roots use a separate budget of 1,000 presses.
 If the budget runs out, the check does not report unvisited controls as unreachable.
-The check reads the focused element through frames and open shadow roots instead of reading only the main document.
-A frame element or a shadow host counts as reached when Tab focus lands on it or on anything inside its content.
-Controls inside that content count as reached the same way, and a control Tab never reaches is still reported.
-Findings inside that content name the host and the control joined by >>, as in #panel-host >> #panel-unreached.
-The focus trap rule and the focus indicator rule apply to the focused control wherever it sits.
-The check cannot see inside a cross origin frame, so it counts the frame reached when focus enters it.
+It checks the main document, not the contents of frames or shadow roots.
+A frame element or a shadow host counts as reached when Tab focus enters its content.
 After finishing finite animations, the check compares computed styles with and without focus.
 On the focused element, it compares the outline, box shadow, border, background color, text color, and text decoration line.
 On rendered `::before` and `::after` pseudo-elements, it compares the outline, box shadow, and border.
@@ -85,7 +81,6 @@ An inactive item is exempt only if Tab reaches another item in that same widget.
 If `keyboard` is absent, the check runs on every selected route.
 Set `"keyboard": false` to turn off only the keyboard check.
 To suppress findings on elements that match one or more CSS selectors when the scan begins, set `keyboard.exclude`:
-Excluded selectors match elements in the main document and inside open shadow roots and same origin frames.
 
 ```json
 { "keyboard": { "exclude": ["#editor", ".widget button"] } }
@@ -270,8 +265,7 @@ A hook checks that the stylesheet loads and that no Tab press has reached the pa
 The hook also reports a heading finding.
 The keyboard fixtures cover native date and time segments, closed-shadow controls, and animated element and pseudo-element focus rings.
 They also cover many reachable links and roving composite widgets.
-A shadow host and an iframe with tabindex pass when Tab enters their content.
-A shadow button Tab never reaches fails and names its host and itself.
+A shadow host that delegates focus and an iframe with tabindex pass when Tab enters their content.
 The failing fixtures hold an unreachable nested widget, an unreachable button, a button without a focus indicator, and a Tab trap.
 They also check that Tab stops inside frames and open shadow roots do not hide later focus findings.
 The check asserts the exit codes, output streams, and reported routes.
