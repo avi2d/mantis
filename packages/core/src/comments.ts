@@ -41,19 +41,15 @@ function touchesChanges(changes: readonly ChangedLines[] | undefined, first: num
     : first <= change.after && change.after < last);
 }
 
-function printablePath(path: string): string {
-  if (!/[\p{C}\p{Zl}\p{Zp}]/u.test(path)) return path;
-  return JSON.stringify(path).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, (char) => `\\u{${char.codePointAt(0)?.toString(16)}}`);
-}
-
 const rules = {
   suppression: "Fix what the tool reports or stop running it on this file.",
   "record-pointer": "Remove the pointer. Keep the reason in the decision log and the history in the commit message.",
   "doc-block": "Use code or a short line comment for what the types cannot express.",
-} satisfies Record<Finding["rule"], string>;
+};
+type CommentRule = keyof typeof rules;
 
-function violatedRules(value: string, block: boolean, licenseHeader: boolean, tracker: RegExp | undefined): Finding["rule"][] {
-  const violations: Finding["rule"][] = [];
+function violatedRules(value: string, block: boolean, licenseHeader: boolean, tracker: RegExp | undefined): CommentRule[] {
+  const violations: CommentRule[] = [];
   if (suppression.test(value)) violations.push("suppression");
   if (licenseHeader) return violations;
   if (record.test(value) || issue.test(value) || tracker?.test(value)) violations.push("record-pointer");
@@ -66,18 +62,17 @@ function findInFile(
 ): Finding[] {
   const ast = parsedComments(path, source);
   const lineAt = lineCounter(source);
-  const display = printablePath(path);
   const findings: Finding[] = [];
   let headerEnd: number | undefined = ast.program.interpreter?.end ?? 0;
   for (const { start, end, type, value } of ast.comments ?? []) {
-    if (start === undefined || end === undefined) throw new Error(`Could not locate a comment in ${display}.`);
+    if (start === undefined || end === undefined) throw new Error(`Could not locate a comment in ${JSON.stringify(path)}.`);
     const opening: boolean = headerEnd !== undefined && source.slice(headerEnd, start).trim() === "";
     headerEnd = opening ? end : undefined;
     const first = lineAt(start);
     const last = lineAt(end - 1);
     if (!touchesChanges(changes, first, last)) continue;
     for (const rule of violatedRules(value, type === "CommentBlock", opening && license.test(value), tracker)) {
-      findings.push({ path: display, line: first, rule, fix: rules[rule] });
+      findings.push({ path, line: first, rule, fix: rules[rule] });
     }
   }
   return findings;

@@ -167,7 +167,7 @@ export async function configFixture({ commit, check }: FixtureRepo): Promise<voi
     ["refuses malformed JSON even for a standalone gate", "{", "mantis.core.json is not valid JSON."],
     ["does not run a gate twice when listed twice", '{"lint":{"gates":["comments","comments"]}}', 'lint.gates'],
     ["does not silently ignore unknown config fields", '{"comments":{"unknown":true}}', 'comments.unknown'],
-    ["does not accept a gate outside this release", '{"lint":{"gates":["docs"]}}', 'lint.gates.0'],
+    ["does not accept a gate outside this release", '{"lint":{"gates":["repetition"]}}', 'lint.gates.0'],
   ] as const;
   for (const [name, source, problem] of invalid) {
     await commit({ "mantis.core.json": source });

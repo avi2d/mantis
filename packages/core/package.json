@@ -11,11 +11,15 @@
   },
   "files": ["dist"],
   "scripts": {
-    "prepack": "bun build src/command.ts --target=bun --splitting --minify --chunk-naming '[name]-[hash].[ext]' --outdir=dist && bun src/write-schema.ts"
+    "prepack": "bun build src/command.ts --target=bun --splitting --minify --chunk-naming '[name]-[hash].[ext]' --outdir=dist --metafile=dist/bundle.json && bun src/write-schema.ts"
   },
   "devDependencies": {
     "@avi2dg/mantis-shared": "workspace:*",
     "@babel/parser": "7.29.17",
-    "effect": "4.1.6"
+    "@types/mdast": "4.0.4",
+    "effect": "4.1.6",
+    "github-slugger": "2.0.0",
+    "mdast-util-from-markdown": "2.0.2",
+    "parse5": "8.0.1"
   }
 }

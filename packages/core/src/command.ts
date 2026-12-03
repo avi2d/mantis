@@ -24,6 +24,15 @@ function selectedGates(gate: GateName | undefined, config: Config): readonly Gat
   return gateNames.filter(isGateName).filter((name) => enrolled.has(name));
 }
 
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function printablePath(path: string): string {
+  if (!/[\p{C}\p{Zl}\p{Zp}]/u.test(path)) return path;
+  return JSON.stringify(path).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, (char) => "\\u{" + char.codePointAt(0)?.toString(16) + "}");
+}
+
 type RunOutput = { readonly notes: string[]; readonly findings: string[]; readonly refusals: string[] };
 
 async function runGate(name: GateName, snapshot: Snapshot, config: Config, output: RunOutput): Promise<void> {
@@ -35,8 +44,10 @@ async function runGate(name: GateName, snapshot: Snapshot, config: Config, outpu
       output.notes.push(`${label}: ${result.detail}`);
       return;
     }
-    for (const { path, line, rule, fix } of result.findings) {
-      output.findings.push(`mantis: ${name} [${rule}] ${path}:${line}: ${fix}`);
+    const ordered = [...result.findings].sort((a, b) =>
+      compareText(a.path, b.path) || a.line - b.line || compareText(a.rule, b.rule));
+    for (const { path, line, rule, fix } of ordered) {
+      output.findings.push(`mantis: ${name} [${rule}] ${printablePath(path)}:${line}: ${fix}`);
     }
   } catch (error) {
     output.refusals.push(`${label}: ${error instanceof Error ? error.message : "Could not run the gate."}`);

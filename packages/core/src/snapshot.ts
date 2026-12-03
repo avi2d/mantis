@@ -9,7 +9,9 @@ export type Snapshot = {
   readonly read: (entries: ReadonlyMap<string, Entry>) => ReadonlyMap<string, string>;
   readonly scope:
     | { readonly kind: "tree" }
-    | { readonly kind: "change"; readonly previous: ReadonlyMap<string, Entry | undefined>;
+    | { readonly kind: "change"; readonly before: ReadonlyMap<string, Entry>;
+      readonly previous: ReadonlyMap<string, Entry | undefined>;
+      readonly renamedFrom: ReadonlyMap<string, string>;
       readonly changedLines: (before: Entry, after: Entry) => readonly ChangedLines[] };
 };
 
@@ -99,6 +101,7 @@ function readChanges(directory: string, ancestor: string, head: string, before: 
     "--find-renames", "-l0", "--name-status", "-z", ancestor, head, "--",
   ], "Could not read the change scope diff."));
   const previous = new Map<string, Entry | undefined>();
+  const renamedFrom = new Map<string, string>();
   for (let i = 0; i < fields.length;) {
     const status = fields[i++];
     const oldPath = fields[i++];
@@ -107,8 +110,9 @@ function readChanges(directory: string, ancestor: string, head: string, before: 
       throw new Error("Git returned an invalid change entry.");
     }
     if (status !== "D") previous.set(newPath, before.get(oldPath));
+    if (oldPath !== newPath) renamedFrom.set(newPath, oldPath);
   }
-  return previous;
+  return { previous, renamedFrom };
 }
 
 function parseHunks(section: string, problem: string): ChangedLines[] {
@@ -170,13 +174,19 @@ export function readSnapshot(directory: string, choice: ScopeChoice): Snapshot {
   const [ancestor] = ancestors;
   if (!ancestor) throw new Error("Could not find a merge base between the base and HEAD.");
   if (ancestors.length !== 1) throw new Error("More than one merge base exists between the base and HEAD.");
+  const before = readTree(directory, ancestor);
+  let changedLines: ReturnType<typeof readChangedLines> | undefined;
   return {
     entries: readTree(directory, head),
     read,
     scope: {
       kind: "change",
-      previous: readChanges(directory, ancestor, head, readTree(directory, ancestor)),
-      changedLines: readChangedLines(directory, ancestor, head),
+      before,
+      ...readChanges(directory, ancestor, head, before),
+      changedLines(oldEntry, newEntry) {
+        changedLines ??= readChangedLines(directory, ancestor, head);
+        return changedLines(oldEntry, newEntry);
+      },
     },
   };
 }

@@ -1,5 +1,6 @@
 const registry = {
   comments: () => import("./comments").then(({ checkComments }) => checkComments),
+  docs: () => import("./docs").then(({ checkDocs }) => checkDocs),
 };
 
 export type GateName = keyof typeof registry;

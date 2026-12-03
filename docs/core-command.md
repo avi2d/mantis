@@ -9,7 +9,7 @@ The `mantis` command runs Core gates from a Git repository root with Bun and Git
 
 | Command | Work |
 | --- | --- |
-| `mantis check comments` | Runs only the comments gate. |
+| `mantis check <gate>` | Runs only the named gate. |
 | `mantis lint` | Runs the gates named in `lint.gates` once each. An empty suite is a refusal. |
 | `mantis --help` | Lists commands and gates without reading Git or config. |
 
@@ -42,6 +42,16 @@ Record pointers include uppercase `ADR-3` or `ADR 3`, `docs/adr` paths, `owner/r
 Issue numbers need a repository name or an issue context such as `issue #12`, `PR #12`, `fixes #12`, or `closes #12`.
 The gate accepts ordinary prose such as `#000 on #fff`, `step #2 runs first`, and `adr 3 of the ladder`.
 
+## Docs
+
+The gate checks Markdown links and images in tracked `.md` files, including links that use reference definitions.
+A relative path starts at the source file's directory, and a path that starts with `/` starts at the repository root.
+Markdown fragments match GitHub heading anchors or explicit HTML anchors.
+The gate does not fetch external URLs or require any page by default.
+
+Tree scope checks all local links.
+Change scope reports newly broken links, including links in unchanged files that point at a deleted file or anchor.
+
 ## Config
 
 Core reads optional `mantis.core.json` from `HEAD` in either scope.
@@ -49,7 +59,7 @@ It refuses unknown fields and duplicate gate names.
 
 | Key | Value |
 | --- | --- |
-| `lint.gates` | An array of gates to run with `mantis lint`. Only `comments` is available. |
+| `lint.gates` | An array of gates to run with `mantis lint`. Available gates are `comments` and `docs`. |
 | `comments.trackerKeyPrefixes` | An array of prefixes such as `["TASK"]`. Each prefix starts with a letter and can contain ASCII letters, digits, underscores, and hyphens. |
 
 The package exports the editor schema at `@avi2dg/mantis/config.schema.json`.
