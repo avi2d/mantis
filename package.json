@@ -21,9 +21,6 @@
     "test": "checks-test",
     "test:fast": "checks-test --changed"
   },
-  "patchedDependencies": {
-    "@avi2dg/checks@0.122.1": "patches/@avi2dg%2Fchecks@0.122.1.patch"
-  },
   "devDependencies": {
     "@avi2dg/checks": "0.122.1",
     "@effect/tsgo": "0.45.0",

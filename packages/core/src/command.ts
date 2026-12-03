@@ -10,7 +10,9 @@ async function readConfig(snapshot: Snapshot): Promise<Config> {
   if (!entry) return {};
   if (!regularFile(entry)) throw new Error("mantis.core.json must be a regular file at HEAD.");
   const { decodeConfig } = await import("./config");
-  return decodeConfig(snapshot.read(entry));
+  const source = snapshot.read(new Map([["mantis.core.json", entry]])).get("mantis.core.json");
+  if (source === undefined) throw new Error("Could not read mantis.core.json at HEAD.");
+  return decodeConfig(source);
 }
 
 function selectedGates(gate: GateName | undefined, config: Config): readonly GateName[] {

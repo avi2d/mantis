@@ -1,10 +1,10 @@
 import { deepEqual } from "node:assert/strict";
 
 export type CaseResult = { readonly exit: number; readonly stdout: string; readonly stderr: string };
-type CoreCase = (name: string, args: readonly string[], expected: CaseResult) => Promise<void>;
+type CoreCase = (name: string, args: readonly string[], expected: CaseResult, maxGitProcesses?: number) => Promise<void>;
 export type FixtureRepo = {
   readonly commit: (files: Readonly<Record<string, string>>) => Promise<void>;
-  readonly write: (path: string, text: string) => Promise<void>;
+  readonly write: (path: string, text: string | Uint8Array) => Promise<void>;
   readonly git: (...args: string[]) => Promise<string>;
   readonly check: CoreCase;
 };
@@ -30,6 +30,64 @@ const finding = (...reports: readonly string[]): CaseResult => ({ exit: 1, stdou
 const noChange: CaseResult = {
   exit: 0, stdout: "mantis: comments (change): skipped; no changed lines in tracked JavaScript or TypeScript files\n", stderr: "",
 };
+
+export async function recordPointersFixture({ commit, check, git }: FixtureRepo): Promise<void> {
+  await commit({
+    "source.ts": "export const value = 1;\n",
+    "mantis.core.json": '{"lint":{"gates":["comments"]},"comments":{"trackerKeyPrefixes":["APP"]}}',
+  });
+  const cases = [
+    ["does not flag hexadecimal colours", "#000 on #fff", false],
+    ["does not flag a numbered step", "step #2 runs first", false],
+    ["does not flag lowercase adr prose", "adr 3 of the ladder", false],
+    ["does not miss a hyphenated uppercase ADR", "ADR-3", true],
+    ["does not miss a spaced uppercase ADR", "ADR 3", true],
+    ["does not miss a decision record path", "docs/adr/3.md", true],
+    ["does not miss a repository issue shorthand", "owner/repo#12", true],
+    ["does not miss an issue reference", "issue #12", true],
+    ["does not miss a PR reference", "PR #12", true],
+    ["does not miss a fixes reference", "fixes #12", true],
+    ["does not miss a closes reference", "closes #12", true],
+    ["does not miss a full issue URL", "https://github.com/owner/repo/issues/12", true],
+    ["does not miss a full pull request URL", "https://github.com/owner/repo/pull/12", true],
+    ["does not miss a configured ticket key", "APP-12", true],
+    ["does not infer an undeclared ticket prefix", "TASK-12", false],
+  ] as const;
+  for (const [name, text, banned] of cases) {
+    const base = await git("rev-parse", "HEAD");
+    await commit({ "source.ts": `// ${text}\n` });
+    const result = banned ? finding(findingReport("source.ts", 1, "record-pointer", pointer)) : clean("tree", 1);
+    await check(`${name} in tree scope`, comments, result);
+    await check(`${name} in lint`, ["lint"], result);
+    await check(`${name} in change scope`, [...comments, "--base", base],
+      banned ? result : clean("change", 1));
+  }
+}
+
+export async function batchFixture({ commit, write, check, git }: FixtureRepo): Promise<void> {
+  const files = Object.fromEntries(Array.from({ length: 32 }, (_, index) =>
+    [`file-${index}.ts`, index === 0 ? "" : `export const value = ${index % 2};\n`]));
+  await commit(files);
+  await check("does not spawn Git for each tracked source file", comments, clean("tree", 32), 16);
+  const oldPath = 'old\t"\\\nλ.ts';
+  const newPath = 'new\t"\\\nλ.ts';
+  const original = directive + Array.from({ length: 20 }, (_, index) => `export const value${index} = ${index};\n`).join("");
+  await commit({ [oldPath]: original });
+  const base = await git("rev-parse", "HEAD");
+  await git("mv", oldPath, newPath);
+  await git("rm", "file-0.ts");
+  await write("image.png", new Uint8Array([0, 255, 254, 10]));
+  await git("add", "image.png");
+  await commit({
+    ".gitattributes": "*.ts -diff\n",
+    ...Object.fromEntries(Array.from({ length: 31 }, (_, index) =>
+      [`file-${index + 1}.ts`, `export const value = ${index + 101};\n`])),
+    [newPath]: original + directive,
+    "added.ts": 'export const text = "// @ts-ignore";\n',
+  });
+  await check("does not spawn Git per change or lose renamed unusual paths", [...comments, "--base", base],
+    finding(findingReport(JSON.stringify(newPath), 22, "suppression", suppression)), 16);
+}
 
 export async function commentsFixture({ commit, check }: FixtureRepo): Promise<void> {
   await commit({ "source.ts": 'export const text = "// @ts-ignore";\n' + directive });

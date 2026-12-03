@@ -39,6 +39,10 @@ Unreadable source is a refusal.
 | `record-pointer` | Decision record references, issue and pull request references, and ticket keys with a configured prefix. |
 | `doc-block` | Comments that open with `/**`, except license headers. |
 
+Record pointers include uppercase `ADR-3` or `ADR 3`, `docs/adr` paths, `owner/repo#12`, and full issue or pull request URLs.
+Issue numbers need a repository name or an issue context such as `issue #12`, `PR #12`, `fixes #12`, or `closes #12`.
+The gate accepts ordinary prose such as `#000 on #fff`, `step #2 runs first`, and `adr 3 of the ladder`.
+
 ## Config
 
 Core reads optional `mantis.core.json` from `HEAD` in either scope.

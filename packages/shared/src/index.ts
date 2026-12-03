@@ -2,8 +2,8 @@ export type GitScope =
   | { readonly kind: "whole" }
   | { readonly kind: "changed"; readonly paths: readonly string[] };
 
-export function runGit(directory: string, args: readonly string[]): { readonly success: boolean; readonly stdout: Uint8Array } {
-  return Bun.spawnSync(["git", ...args], { cwd: directory, stderr: "pipe" });
+export function runGit(directory: string, args: readonly string[], input?: Uint8Array): { readonly success: boolean; readonly stdout: Uint8Array } {
+  return Bun.spawnSync(["git", ...args], { cwd: directory, stdin: input, stderr: "pipe" });
 }
 
 export function readGitScope(directory: string, base: string | undefined): GitScope {

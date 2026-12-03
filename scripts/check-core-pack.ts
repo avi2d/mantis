@@ -1,12 +1,12 @@
 import { deepEqual, equal, ok, rejects } from "node:assert/strict";
-import { lstat, mkdir, mkdtemp, realpath, rename, rm } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, realpath, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { delimiter, isAbsolute, join, relative, sep } from "node:path";
 import {
-  assertCase, changesFixture, commentsFixture, configFixture, historyFixture, snapshotFixture,
+  assertCase, batchFixture, changesFixture, commentsFixture, configFixture, historyFixture, recordPointersFixture, snapshotFixture,
   type CaseResult, type FixtureRepo,
 } from "./core-pack-fixtures";
-import { packCore } from "./pack-core";
+import { packWorkspacePackage } from "./pack-workspace";
 
 const workspace = await realpath(join(import.meta.dir, ".."));
 const scratchRoot = await realpath(tmpdir());
@@ -28,8 +28,8 @@ const env = {
   PLAYWRIGHT_BROWSERS_PATH: join(scratch, "browsers"),
 };
 
-async function run(args: readonly string[], cwd: string): Promise<CaseResult> {
-  const child = Bun.spawn([...args], { cwd, env, signal, stdout: "pipe", stderr: "pipe" });
+async function run(args: readonly string[], cwd: string, extraEnv: Readonly<Record<string, string>> = {}): Promise<CaseResult> {
+  const child = Bun.spawn([...args], { cwd, env: { ...env, ...extraEnv }, signal, stdout: "pipe", stderr: "pipe" });
   const [exit, stdout, stderr] = await Promise.all([
     child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
   ]);
@@ -96,7 +96,7 @@ async function checkPublicImports(lazyChunks: readonly string[]) {
   }
 }
 
-async function fixtureRepo(): Promise<FixtureRepo> {
+async function fixtureRepo(extraEnv: Readonly<Record<string, string>> = {}): Promise<FixtureRepo> {
   const project = await mkdtemp(join(consumer, "project-"));
   const git = (...args: string[]) => command([
     "git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
@@ -112,20 +112,58 @@ async function fixtureRepo(): Promise<FixtureRepo> {
       await git("add", "--", ...Object.keys(files));
       await git("commit", "-qm", "Add fixture");
     },
-    async check(name, args, expected) {
-      assertCase(name, await run([bin, ...args], project), expected);
+    async check(name, args, expected, maxGitProcesses) {
+      const trace = join(scratch, "git-processes.jsonl");
+      await rm(trace, { force: true });
+      const runEnv = maxGitProcesses === undefined ? extraEnv : { ...extraEnv, GIT_TRACE2_EVENT: trace };
+      assertCase(name, await run([bin, ...args], project, runEnv), expected);
+      if (maxGitProcesses !== undefined) {
+        const events = (await Bun.file(trace).text()).trim().split("\n");
+        const starts = events.filter((line) => {
+          const event: unknown = JSON.parse(line);
+          return typeof event === "object" && event !== null && "event" in event && event.event === "start";
+        }).length;
+        console.log(`${name}: Git processes=${starts}, limit=${maxGitProcesses}`);
+        ok(starts <= maxGitProcesses, `${name}: ${starts} Git processes exceeds ${maxGitProcesses}`);
+      }
     },
   };
 }
 
+async function checkTruncatedGitOutput() {
+  const realGit = Bun.which("git");
+  ok(realGit, "Git is required for the installed-bin boundary fixture");
+  const directory = join(scratch, "git-wrapper");
+  await mkdir(directory);
+  const wrapper = join(directory, "git");
+  await Bun.write(wrapper, `#!${process.execPath}
+const args = process.argv.slice(2);
+const result = Bun.spawnSync([${JSON.stringify(realGit)}, ...args], { stdout: "pipe", stderr: "pipe" });
+process.stderr.write(result.stderr);
+process.stdout.write(args.includes("--batch") ? result.stdout.subarray(0, result.stdout.length - 1) : result.stdout);
+process.exitCode = result.exitCode;
+`);
+  await chmod(wrapper, 0o755);
+  const repo = await fixtureRepo({ PATH: `${directory}${delimiter}${process.env.PATH ?? ""}` });
+  await repo.commit({ "source.ts": "export const value = 1;\n" });
+  await repo.check("refuses a truncated Git batch instead of passing a partial scan", ["check", "comments"], {
+    exit: 2, stdout: "", stderr: "mantis: comments (tree): Could not read a committed file.\n",
+  });
+  await repo.commit({ "mantis.core.json": '{"lint":{"gates":["comments"]}}' });
+  await repo.check("refuses a truncated config batch before running lint", ["lint"], {
+    exit: 2, stdout: "", stderr: "mantis: Could not read a committed file.\n",
+  });
+}
+
 try {
-  await packCore(archive, signal);
+  await packWorkspacePackage("core", archive, signal);
   const lazyChunks = await inspectArchive();
   await install();
   await checkPublicImports(lazyChunks);
-  for (const fixture of [commentsFixture, snapshotFixture, changesFixture, configFixture, historyFixture]) {
+  for (const fixture of [recordPointersFixture, batchFixture, commentsFixture, snapshotFixture, changesFixture, configFixture, historyFixture]) {
     await fixture(await fixtureRepo());
   }
+  await checkTruncatedGitOutput();
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

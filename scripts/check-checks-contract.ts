@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
-import { packBrowser } from "./pack-browser";
+import { packWorkspacePackage } from "./pack-workspace";
 
 const root = realpathSync(Bun.fileURLToPath(new URL("../", import.meta.url)));
 const temp = realpathSync(tmpdir());
@@ -171,7 +171,7 @@ try {
   await command([process.execPath, "install", "--ignore-scripts"], consumer);
   if (compareMantis) {
     const mantisArchive = join(scratch, "browser.tgz");
-    await packBrowser(mantisArchive, stop.signal);
+    await packWorkspacePackage("browser", mantisArchive, stop.signal);
     await mkdir(mantisConsumer);
     await Bun.write(join(mantisConsumer, "package.json"), JSON.stringify({
       private: true, dependencies: { "@avi2dg/mantis-browser": `file:${mantisArchive}` },

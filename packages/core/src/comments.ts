@@ -6,7 +6,8 @@ import { regularFile, type ChangedLines, type Snapshot } from "./snapshot";
 
 const extensions = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);
 const suppression = /(?:@ts-(?:expect-error|ignore|nocheck)|\b(?:eslint|oxlint|stylelint)-disable(?:-\w+)*|\b(?:biome|prettier)-ignore\b|\bjscpd:ignore\b)/;
-const record = /\bADR[\s-]?\d+\b|\bdocs\/adr\b|(?:^|[\s(["'`])#\d+\b|[\w.-]+\/[\w.-]+#\d+\b|\/(?:issues|pull)\/\d+\b/i;
+const record = /\bADR[\s-]\d+\b|\bdocs\/adr\b/;
+const issue = /\b(?:issue|pr|fixes|closes)\s+#\d+\b|\b[\w.-]+\/[\w.-]+#\d+\b|\bhttps?:\/\/[^\s]+\/(?:issues|pull)\/\d+\b/i;
 const license = /(?:^|\n)[\t *!]*(?:copyright\b|spdx-license-identifier:|all rights reserved\b|licen[cs]ed under\b|permission is hereby granted\b)/i;
 
 function parsedComments(path: string, source: string) {
@@ -55,7 +56,7 @@ function violatedRules(value: string, block: boolean, licenseHeader: boolean, tr
   const violations: Finding["rule"][] = [];
   if (suppression.test(value)) violations.push("suppression");
   if (licenseHeader) return violations;
-  if (record.test(value) || tracker?.test(value)) violations.push("record-pointer");
+  if (record.test(value) || issue.test(value) || tracker?.test(value)) violations.push("record-pointer");
   if (block && value.startsWith("*")) violations.push("doc-block");
   return violations;
 }
@@ -87,13 +88,18 @@ const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 function* sourceFiles(snapshot: Snapshot) {
   const { scope } = snapshot;
   const paths = scope.kind === "tree" ? snapshot.entries.keys() : scope.previous.keys();
-  for (const path of paths) {
+  const files = Array.from(paths).flatMap((path) => {
     const entry = snapshot.entries.get(path);
-    if (!entry || !regularFile(entry) || !extensions.has(extname(path))) continue;
+    if (!entry || !regularFile(entry) || !extensions.has(extname(path))) return [];
     const before = scope.kind === "change" ? scope.previous.get(path) : undefined;
     const changes = scope.kind === "change" && before && regularFile(before) ? scope.changedLines(before, entry) : undefined;
-    if (changes?.length === 0) continue;
-    yield { path, source: snapshot.read(entry), changes };
+    return changes?.length === 0 ? [] : [{ path, entry, changes }];
+  });
+  const sources = snapshot.read(new Map(files.map(({ path, entry }) => [path, entry])));
+  for (const { path, changes } of files) {
+    const source = sources.get(path);
+    if (source === undefined) throw new Error("Could not read a committed file.");
+    yield { path, source, changes };
   }
 }
 
