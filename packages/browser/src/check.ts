@@ -180,7 +180,7 @@ async function checkPage(
 ): Promise<Findings> {
   const shiftWatch = shiftBudget === undefined ? undefined : { budget: shiftBudget, ...await watchShift(page) };
   const weightWatch = weightBudget === undefined ? undefined : { budget: weightBudget, ...watchWeight(page) };
-  const readAssets = assets ? watchAssets(page, url.origin) : undefined;
+  const readAssets = assets ? watchAssets(page) : undefined;
   const response = await page.goto(new URL(route.path, url).href);
   if (!response?.ok()) {
     throw new Error(`cannot open route ${JSON.stringify(route.path)} (HTTP ${response?.status() ?? "no response"})`);

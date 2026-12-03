@@ -153,26 +153,23 @@ Chromium checks CSS selector syntax when it opens a selected route.
 
 ### Assets
 
-Set `"assets": true` to check the requests and errors from each route's initial load.
+Set `"assets": true` to check the failed requests from each route's initial load.
 The check is off if `assets` is absent or false.
 
 ```json
 { "assets": true }
 ```
 
-Browser listens before navigation and stops when the network is idle.
-The check does not include requests and errors from hooks or the keyboard walk.
+Browser listens from navigation until load plus a 500 millisecond settle.
+The check does not include requests from hooks or the keyboard walk, or requests that start after the settle.
 
 | Rule | Finding |
 | --- | --- |
 | `asset-request-failed` | A request failed to load. The finding names the URL and the browser error. |
 | `asset-http-error` | A response returned HTTP 400 or higher. The finding names the URL and status. |
-| `asset-console-error` | The page logged an error. Warnings do not count. |
-| `asset-page-error` | The page threw an uncaught error. |
-| `asset-cross-origin` | A request went to a different scheme, host, or port. A URL without an origin, such as a `data:` URL, does not count. |
 
 One resource can produce more than one finding.
-A missing stylesheet can report an HTTP error, a console error, and a failed request.
+A missing stylesheet can report an HTTP error and a failed request.
 A value other than true or false makes the plan invalid.
 
 ### Weight
@@ -286,7 +283,6 @@ export const checks: Checks = async (page) =>
 The check verifies that npm leaves the browser cache absent and that only `mantis-browser install` fills it.
 It runs the installed bin on a clean page and a page with an unnamed button.
 The asset fixtures show that a missing stylesheet fails only with opt-in and passes after the file is restored.
-They also cover a successful cross-origin request, console and uncaught errors, and a console warning.
 A hook checks that the stylesheet loads and that no Tab press has reached the page.
 The hook also reports a heading finding.
 The keyboard fixtures cover native date and time segments, closed-shadow controls, and animated element and pseudo-element focus rings.

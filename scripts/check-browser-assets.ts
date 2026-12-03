@@ -18,7 +18,6 @@ export async function checkAssets(): Promise<void> {
     '/comparison-missing.css": HTTP 404',
     'route "/", rule "asset-request-failed"',
     '/comparison-missing.css": net::ERR_ABORTED',
-    'route "/", rule "asset-console-error"',
   ]);
   await Bun.write(config, JSON.stringify({ ...plan, assets: false }));
   await browserCase("assets false does not report a missing stylesheet", [], 0, "stdout", clean);
@@ -28,30 +27,6 @@ export async function checkAssets(): Promise<void> {
   await browserCase("restoring the stylesheet clears the asset findings", [], 0, "stdout", clean);
   await rm(stylesheet);
 
-  const external = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: () => new Response("/* fixture */", { headers: { "content-type": "text/css" } }),
-  });
-  try {
-    const externalSheet = new URL("/external.css", external.url).href;
-    await Bun.write(join(site, "assets.html"), fixturePage(`
-      <link rel="stylesheet" href="${externalSheet}">
-      <script>console.error("asset fixture logged an error"); throw new Error("asset fixture threw");</script>
-    `));
-    await browserCase("opt-in reports a successful cross-origin request and both kinds of script errors", [], 1, "stdout", [
-      `route "/", rule "asset-cross-origin", element "${externalSheet}"`,
-      'route "/", rule "asset-console-error"',
-      "asset fixture logged an error",
-      'route "/", rule "asset-page-error"',
-      "asset fixture threw",
-    ]);
-  } finally {
-    await external.stop(true);
-  }
-
-  await Bun.write(join(site, "assets.html"), fixturePage('<script>console.warn("fixture warning");</script>'));
-  await browserCase("opt-in does not report a console warning as an error", [], 0, "stdout", clean);
   for (const assets of ["true", null, {}]) {
     await Bun.write(config, JSON.stringify({ ...plan, assets }));
     await browserCase(`non-boolean assets value ${JSON.stringify(assets)} refuses instead of skipping an empty shard`,
