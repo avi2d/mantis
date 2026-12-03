@@ -21,7 +21,7 @@ export function* markdownNodes(root: Root | RootContent): Generator<RootContent>
   }
 }
 
-function headingText(heading: RootContent): string {
+export function headingText(heading: RootContent): string {
   if (heading.type === "text" || heading.type === "inlineCode") return heading.value;
   if (heading.type === "image" || heading.type === "imageReference") return heading.alt ?? "";
   if (!("children" in heading)) return "";

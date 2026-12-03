@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { editorSchema } from "./config";
+import { renderTemplate, templateNames } from "./templates";
 
 const licenses = [`@avi2dg/checks\n\n${await Bun.file(new URL("./LICENSE-CHECKS.txt", import.meta.url)).text()}`];
 const bundle = new URL("../dist/bundle.json", import.meta.url);
@@ -22,5 +23,8 @@ for (const [directory, name] of [...dependencies].sort((a, b) => a[1].localeComp
   for (const file of files) licenses.push(`${name}\n\n${await Bun.file(file).text()}\n`);
 }
 await rm(bundle);
+for (const name of templateNames) {
+  await Bun.write(new URL(`../dist/templates/${name}.md`, import.meta.url), renderTemplate(name));
+}
 await Bun.write(new URL("../dist/THIRD-PARTY-NOTICES.txt", import.meta.url), licenses.join("\n"));
 await Bun.write(new URL("../dist/config.schema.json", import.meta.url), JSON.stringify(editorSchema(), null, 2) + "\n");

@@ -1,5 +1,7 @@
 import { posix } from "node:path";
-import type { Finding, GateResult } from "./gate-result";
+import type { Config } from "./config";
+import { checkTemplates } from "./docs-templates";
+import type { GateResult } from "./gate-result";
 import { localTarget, markdownAnchors, markdownFile, markdownLinks, markdownNodes, parseMarkdown, type MarkdownLink } from "./markdown";
 import { regularFile, type Snapshot } from "./snapshot";
 
@@ -8,7 +10,7 @@ type Entries = Snapshot["entries"];
 function markdownDocuments(snapshot: Snapshot, entries: Entries) {
   const documents = new Map(Array.from(snapshot.read(new Map(
     [...entries].filter(([path, entry]) => markdownFile(path) && regularFile(entry)),
-  )), ([path, text]) => [path, [...markdownNodes(parseMarkdown(text))]]));
+  )), ([path, text]) => [path, parseMarkdown(text)]));
   const directories = new Set(["."]);
   for (const path of entries.keys()) {
     for (let directory = posix.dirname(path); !directories.has(directory); directory = posix.dirname(directory)) {
@@ -24,15 +26,16 @@ function markdownDocuments(snapshot: Snapshot, entries: Entries) {
     if (!regularFile(entry)) return false;
     const nodes = documents.get(target.path);
     if (!target.anchor || !nodes) return true;
-    const ids = anchors.get(target.path) ?? markdownAnchors(nodes);
+    const ids = anchors.get(target.path) ?? markdownAnchors([...markdownNodes(nodes)]);
     anchors.set(target.path, ids);
     return ids.has(target.anchor);
   }
   return {
-    paths: documents.keys(),
-    size: documents.size,
+    documents,
     broken(path: string) {
-      return markdownLinks(documents.get(path) ?? []).filter(({ url }) => !exists(localTarget(url, path)));
+      const document = documents.get(path);
+      if (!document) return [];
+      return markdownLinks([...markdownNodes(document)]).filter(({ url }) => !exists(localTarget(url, path)));
     },
   };
 }
@@ -48,13 +51,14 @@ function newlyBroken(current: readonly MarkdownLink[], previous: readonly Markdo
   });
 }
 
-export function checkDocs(snapshot: Snapshot): GateResult {
+export function checkDocs(snapshot: Snapshot, config: Config): GateResult {
   const { scope } = snapshot;
   const current = markdownDocuments(snapshot, snapshot.entries);
-  if (current.size === 0) return { kind: "skip", detail: "skipped; no tracked Markdown files" };
+  const findings = [...checkTemplates(snapshot, config.docs, current.documents)];
+  const { size } = current.documents;
+  if (size === 0) return { kind: "skip", detail: "skipped; no tracked Markdown files" };
   const previous = scope.kind === "change" ? markdownDocuments(snapshot, scope.before) : undefined;
-  const findings: Finding[] = [];
-  for (const path of current.paths) {
+  for (const path of current.documents.keys()) {
     const broken = current.broken(path);
     if (broken.length === 0) continue;
     const oldPath = scope.kind === "change" ? scope.renamedFrom.get(path) ?? path : path;
@@ -64,5 +68,5 @@ export function checkDocs(snapshot: Snapshot): GateResult {
   }
   if (findings.length > 0) return { kind: "finding", findings };
   const verb = scope.kind === "change" ? "compared" : "checked";
-  return { kind: "pass", detail: `${verb} ${current.size} Markdown ${current.size === 1 ? "file" : "files"}; no findings` };
+  return { kind: "pass", detail: `${verb} ${size} Markdown ${size === 1 ? "file" : "files"}; no findings` };
 }

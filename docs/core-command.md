@@ -52,6 +52,15 @@ The gate does not fetch external URLs or require any page by default.
 Tree scope checks all local links.
 Change scope reports newly broken links, including links in unchanged files that point at a deleted file or anchor.
 
+To check a document's outline, assign a template to its path in `docs.templates`.
+The gate checks the title and the required sections in template order.
+Change scope checks the outline when the assigned document or the assignments change.
+Both scopes refuse missing assigned documents.
+
+The package exports Markdown files at `@avi2dg/mantis/templates/*.md`.
+Available templates are `readme`, `changelog`, `adr`, `vision`, `explanation`, `how-to`, `reference`, and `tutorial`.
+Installing Core does not copy templates into your repository.
+
 ## Decision record index
 
 The `adr-index` gate checks the tracked index at `adrIndex.index` against the Markdown files directly in `adrIndex.directory`.
@@ -104,6 +113,8 @@ It refuses unknown fields and duplicate gate names.
 
 | `cssSize.inputs` | A nonempty array of patterns for tracked `.css` files. |
 | `cssSize.maxLines` | A positive integer line limit. |
+
+| `docs.templates` | An array of `{ "path": "guide.md", "template": "reference" }` assignments. Assign each path at most once. |
 
 The package exports the editor schema at `@avi2dg/mantis/config.schema.json`.
 

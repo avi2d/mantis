@@ -7,7 +7,8 @@
     "mantis": "./dist/command.js"
   },
   "exports": {
-    "./config.schema.json": "./dist/config.schema.json"
+    "./config.schema.json": "./dist/config.schema.json",
+    "./templates/*.md": "./dist/templates/*.md"
   },
   "files": ["dist"],
   "scripts": {
