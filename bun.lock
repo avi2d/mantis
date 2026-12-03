@@ -43,14 +43,24 @@
       "devDependencies": {
         "@avi2dg/mantis-shared": "workspace:*",
         "@babel/parser": "7.29.17",
+        "@oxlint/plugins": "1.95.0",
+        "@types/bun": "1.4.5",
         "@types/mdast": "4.0.4",
         "effect": "4.1.6",
         "github-slugger": "2.0.0",
         "mdast-util-from-markdown": "2.0.2",
         "mdast-util-gfm-table": "2.0.1",
         "micromark-extension-gfm-table": "2.1.2",
+        "oxlint": "1.95.0",
         "parse5": "8.0.1",
+        "typescript": "7.0.2",
       },
+      "peerDependencies": {
+        "oxlint": "~1.95.0",
+      },
+      "optionalPeers": [
+        "oxlint",
+      ],
     },
     "packages/shared": {
       "name": "@avi2dg/mantis-shared",
@@ -277,6 +287,8 @@
     "@oxlint/binding-win32-ia32-msvc": ["@oxlint/binding-win32-ia32-msvc@1.95.0", "", { "os": "win32", "cpu": "ia32" }, "sha512-54MeQvLRXkJqF1nEFs7wb73SrnurZJQy9fVK4NdEwumNKVwyUUxpGHhvfDMIY2NqJZS7kz0pY9uVty5664Gt1Q=="],
 
     "@oxlint/binding-win32-x64-msvc": ["@oxlint/binding-win32-x64-msvc@1.95.0", "", { "os": "win32", "cpu": "x64" }, "sha512-I/Fn+Fed1qzb1k2uRjMe2VRtRN1+ZObyU+E76B6v/Ul3Z6JdeAW5zBHSe0n5d8a0ZyU4iorzVy0Rw9LYgo3MSQ=="],
+
+    "@oxlint/plugins": ["@oxlint/plugins@1.95.0", "", {}, "sha512-wb81nObfxWVASxtMQknyL4A387XDVuSIgpL1/wlhWzGpWLAGMzEvI+xWXJ242Bk8qqAmgDwG6ejetKnLISTGGw=="],
 
     "@simple-libs/child-process-utils": ["@simple-libs/child-process-utils@2.0.0", "", { "dependencies": { "@simple-libs/stream-utils": "^2.0.0" } }, "sha512-dvNoRKLijXnD0XoJAz94pbNuB5GQgDr55UhpSPhffDkTT0Cmcqh9jSCOtwfT2d4H6MI9E7c4SgtMuJXZ6F3c6A=="],
 

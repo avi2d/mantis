@@ -5,7 +5,8 @@ export default defineConfig({
   workspaces: {
     ".": { entry: [...DEFAULT_ENTRY] },
     "packages/browser": { entry: ["src/index.ts", "src/command.ts", "src/hooks.ts"] },
-    "packages/core": { entry: ["src/command.ts", "src/write-schema.ts"] },
+    "packages/core": { entry: ["src/command.ts", "src/write-schema.ts", "src/oxlint.ts",
+      "src/oxlint-plugins/{bun-test,data-shape,effect-channel,readability}.ts"] },
     "packages/shared": { entry: ["src/index.ts"] },
   },
 });

@@ -4,7 +4,10 @@ import { resolve } from "node:path";
 import { editorSchema } from "./config";
 import { renderTemplate, templateNames } from "./templates";
 
-const licenses = [`@avi2dg/checks\n\n${await Bun.file(new URL("./LICENSE-CHECKS.txt", import.meta.url)).text()}`];
+const licenses = [
+  `@avi2dg/checks\n\n${await Bun.file(new URL("./LICENSE-CHECKS.txt", import.meta.url)).text()}`,
+  await Bun.file(new URL("./LICENSE-ANTI-SLOP.txt", import.meta.url)).text(),
+];
 const bundle = new URL("../dist/bundle.json", import.meta.url);
 const metadata = Schema.decodeUnknownSync(Schema.Struct({ inputs: Schema.Record(Schema.String, Schema.Unknown) }))(
   await Bun.file(bundle).json(),
