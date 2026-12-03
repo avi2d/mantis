@@ -1,0 +1,58 @@
+diff --git a/src/delivery/full-set/ci.ts b/src/delivery/full-set/ci.ts
+--- a/src/delivery/full-set/ci.ts
++++ b/src/delivery/full-set/ci.ts
+@@ -229,7 +229,8 @@
+     [BROWSER_NOT_REACHED, set.ci.tests.filter(isBrowserWalk).map(({ name }) => name)],
+   ];
+   const chosen = choices.flatMap(([test, jobs]) => (jobs.length === 0 ? [] : [test + " && " + quotedWords(jobs)]));
+-  return expression([...chosen, "''"].join(" || "));
++  const existing = [...chosen, "''"].join(" || ");
++  return expression("format('{0} {1}', " + existing + ", (" + SKIP_CORE_MACOS + ") && 'core-pack-macos' || '')");
+ }
+
+ const DISPATCHED = "always() && github.event_name == 'workflow_dispatch'";
+@@ -237,8 +238,22 @@
+ const dispatchedStatus = (name: string, outcome: string, context: string): Step =>
+   ciCommand("commit-status", { if: DISPATCHED, name }, [TOKEN, ["JOB_STATUS", expression(outcome)], ["CONTEXT", context], ["ATTEMPTS", '"5"']]);
+
++const SKIP_CORE_MACOS = "github.event_name == 'pull_request' || github.ref != 'refs/heads/main'";
++const CORE_MACOS = expression("!(" + SKIP_CORE_MACOS + ")");
++
++function corePackJob(platform: "linux" | "macos"): Job {
++  return {
++    id: platform === "linux" ? "core-pack" : "core-pack-macos",
++    ...(platform === "macos" ? { if: CORE_MACOS } : {}),
++    runsOn: platform === "linux" ? "ubuntu-latest" : "macos-latest",
++    timeout: 10,
++    permissions: ["contents: read"],
++    steps: [checkout({ ref: HEAD }), SETUP, { run: "bun run check:core-pack" }],
++  };
++}
++
+ function gateJob(set: CallerSet): Job {
+-  const needed = ["changes", "static", ...(set.kind === "site" ? ["site"] : []), ...(set.options.docsBuild ? ["docs"] : []), ...testNamesOf(set)];
++  const needed = ["changes", "static", ...(set.kind === "site" ? ["site"] : []), ...(set.options.docsBuild ? ["docs"] : []), ...testNamesOf(set), "core-pack", "core-pack-macos"];
+   return {
+     id: "checks",
+     needs: "[" + needed.join(", ") + "]",
+@@ -273,6 +288,6 @@
+     on: CI_EVENTS,
+     concurrency: "ci-" + expression("github.event.pull_request.number || github.run_id"),
+     ...(set.kind === "site" ? { env: siteEnv(set.names, ["pages"]) } : {}),
+-    jobs: [changesJob(set), staticJob(set, kit), ...(set.kind === "site" ? [siteJob(set)] : []), ...(set.options.docsBuild ? [docsJob(set)] : []), ...tests, gateJob(set)],
++    jobs: [changesJob(set), staticJob(set, kit), ...(set.kind === "site" ? [siteJob(set)] : []), ...(set.options.docsBuild ? [docsJob(set)] : []), ...tests, corePackJob("linux"), corePackJob("macos"), gateJob(set)],
+   };
+ }
+diff --git a/src/core/native-launch.ts b/src/core/native-launch.ts
+--- a/src/core/native-launch.ts
++++ b/src/core/native-launch.ts
+@@ -51,7 +51,8 @@
+     return;
+   }
+   const args = process.argv.slice(2);
+-  execInstalledBinary(command, root, args);
++  // The native commands cannot read the patched workflow generator.
++  if (!["checks-workflows", "checks-lint", "checks-ci-wiring"].includes(command)) execInstalledBinary(command, root, args);
+   if (process.platform !== "win32" && process.execve !== undefined) process.execve(process.execPath, [process.execPath, source, ...args]);
+   const child = Bun.spawn([process.execPath, source, ...args], { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+   void child.exited.then((code) => { process.exitCode = code; });

@@ -6,8 +6,16 @@
   "bin": {
     "mantis": "./dist/command.js"
   },
+  "exports": {
+    "./config.schema.json": "./dist/config.schema.json"
+  },
   "files": ["dist"],
   "scripts": {
-    "prepack": "bun build src/command.ts --target=bun --splitting --minify --outdir=dist"
+    "prepack": "bun build src/command.ts --target=bun --splitting --minify --chunk-naming '[name]-[hash].[ext]' --outdir=dist && bun src/write-schema.ts"
+  },
+  "devDependencies": {
+    "@avi2dg/mantis-shared": "workspace:*",
+    "@babel/parser": "7.29.17",
+    "effect": "4.1.6"
   }
 }

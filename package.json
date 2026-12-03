@@ -17,8 +17,12 @@
     "lint": "oxlint && checks-lint --full",
     "typecheck": "tsc --noEmit && effect-tsgo diagnostics --project tsconfig.json --format text --strict",
     "check:browser-pack": "bun scripts/check-browser-pack.ts",
+    "check:core-pack": "bun scripts/check-core-pack.ts",
     "test": "checks-test",
     "test:fast": "checks-test --changed"
+  },
+  "patchedDependencies": {
+    "@avi2dg/checks@0.122.1": "patches/@avi2dg%2Fchecks@0.122.1.patch"
   },
   "devDependencies": {
     "@avi2dg/checks": "0.122.1",

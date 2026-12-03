@@ -136,8 +136,35 @@ jobs:
           path: artifacts/
           if-no-files-found: ignore
 
+  core-pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: bun run check:core-pack
+
+  core-pack-macos:
+    if: ${{ !(github.event_name == 'pull_request' || github.ref != 'refs/heads/main') }}
+    runs-on: macos-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: bun run check:core-pack
+
   checks:
-    needs: [changes, static, unit, browser-macos]
+    needs: [changes, static, unit, browser-macos, core-pack, core-pack-macos]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -154,7 +181,7 @@ jobs:
       - name: require every result to be success
         env:
           RESULTS: ${{ toJSON(needs) }}
-          SKIPS: ${{ needs.changes.outputs.release == 'true' && needs.changes.outputs.check-release != 'true' && 'static unit browser-macos' || needs.changes.outputs.docs-only == 'true' && 'unit browser-macos' || '' }}
+          SKIPS: ${{ format('{0} {1}', needs.changes.outputs.release == 'true' && needs.changes.outputs.check-release != 'true' && 'static unit browser-macos' || needs.changes.outputs.docs-only == 'true' && 'unit browser-macos' || '', (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') && 'core-pack-macos' || '') }}
         run: bunx checks-ci require-success
       # GitHub keeps a dispatched run's checks off the pull request, so the release pull request reads these statuses.
       - if: always() && github.event_name == 'workflow_dispatch'
