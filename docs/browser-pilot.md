@@ -190,6 +190,7 @@ URLs without an origin, such as `data:` URLs, do not count as requests to anothe
 
 One resource can produce more than one finding.
 A missing stylesheet can report an HTTP error and a failed request.
+In strict mode it also reports the console error the browser logs for the failed load.
 
 ### Weight
 

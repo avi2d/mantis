@@ -27,7 +27,10 @@ export async function checkAssets(): Promise<void> {
   ];
   await browserCase("opt-in reports a missing stylesheet instead of passing or refusing", [], 1, "stdout", missingFindings);
   await Bun.write(config, JSON.stringify({ ...plan, assets: "strict" }));
-  await browserCase("strict assets still reports the HTTP error and failed request", [], 1, "stdout", missingFindings);
+  await browserCase("strict assets reports the browser's console error alongside the HTTP error and failed request", [], 1, "stdout", [
+    ...missingFindings,
+    'rule "asset-console-error", element "document": Failed to load resource: the server responded with a status of 404 (Not Found)',
+  ]);
   await Bun.write(config, JSON.stringify({ ...plan, assets: false }));
   await browserCase("assets false does not report a missing stylesheet", [], 0, "stdout", clean);
   const stylesheet = join(site, "comparison-missing.css");
@@ -70,6 +73,11 @@ async function checkStrictAssets(config: string, pageFile: string): Promise<void
         name: "strict assets reports an uncaught exception as a finding rather than a refusal",
         body: '<script>throw new Error("comparison uncaught error");</script>',
         finding: 'rule "asset-page-error", element "document": Error: comparison uncaught error',
+      },
+      {
+        name: "strict assets reports a thrown non-Error value without an empty name prefix",
+        body: '<script>throw "comparison thrown value";</script>',
+        finding: 'rule "asset-page-error", element "document": comparison thrown value',
       },
       {
         name: "strict assets rejects a successful stylesheet request to a different port on the same host",

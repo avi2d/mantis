@@ -44,7 +44,7 @@ export function watchAssets(
     }
   };
   const recordPageError = (error: Error) => {
-    findings.push({ rule: "asset-page-error", element: "document", message: `${error.name}: ${error.message}` });
+    findings.push({ rule: "asset-page-error", element: "document", message: error.name ? `${error.name}: ${error.message}` : error.message });
   };
 
   page.on("requestfailed", recordFailedRequest);
