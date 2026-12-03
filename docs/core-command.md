@@ -52,6 +52,13 @@ The gate does not fetch external URLs or require any page by default.
 Tree scope checks all local links.
 Change scope reports newly broken links, including links in unchanged files that point at a deleted file or anchor.
 
+## Decision record index
+
+The `adr-index` gate checks the tracked index at `adrIndex.index` against the Markdown files directly in `adrIndex.directory`.
+The index must link to each record once, in path order.
+The index itself and nested files are not records.
+Change scope checks the full index when the declaration, index, or records change.
+
 ## Config
 
 Core reads optional `mantis.core.json` from `HEAD` in either scope.
@@ -59,8 +66,11 @@ It refuses unknown fields and duplicate gate names.
 
 | Key | Value |
 | --- | --- |
-| `lint.gates` | An array of gates to run with `mantis lint`. Available gates are `comments` and `docs`. |
+| `lint.gates` | An array of gates to run with `mantis lint`. Available gates are `comments`, `docs`, and `adr-index`. |
 | `comments.trackerKeyPrefixes` | An array of prefixes such as `["TASK"]`. Each prefix starts with a letter and can contain ASCII letters, digits, underscores, and hyphens. |
+
+| `adrIndex.directory` | The repository-relative directory that holds the records. |
+| `adrIndex.index` | The repository-relative path to the Markdown index. |
 
 The package exports the editor schema at `@avi2dg/mantis/config.schema.json`.
 

@@ -28,23 +28,26 @@ function headingText(heading: RootContent): string {
   return heading.children.map(headingText).join("");
 }
 
-export type MarkdownLink = { readonly url: string; readonly line: number };
+export type MarkdownLink = { readonly url: string; readonly line: number; readonly kind: "link" | "image" };
 
 export function markdownLinks(nodes: readonly RootContent[]): MarkdownLink[] {
   const definitions = new Map<string, string>();
   for (const node of nodes) {
     if (node.type === "definition" && !definitions.has(node.identifier)) definitions.set(node.identifier, node.url);
   }
-  const links: MarkdownLink[] = [];
-  for (const node of nodes) {
-    const line = node.position?.start.line ?? 1;
-    if (node.type === "link" || node.type === "image") links.push({ url: node.url, line });
-    if (node.type === "linkReference" || node.type === "imageReference") {
-      const url = definitions.get(node.identifier);
-      if (url !== undefined) links.push({ url, line });
-    }
-  }
-  return links;
+  return nodes.flatMap((node) => {
+    const link = markdownLink(node, definitions);
+    return link ? [link] : [];
+  });
+}
+
+function markdownLink(node: RootContent, definitions: ReadonlyMap<string, string>): MarkdownLink | undefined {
+  const line = node.position?.start.line ?? 1;
+  if (node.type === "link" || node.type === "image") return { url: node.url, line, kind: node.type };
+  if (node.type !== "linkReference" && node.type !== "imageReference") return undefined;
+  const url = definitions.get(node.identifier);
+  if (url === undefined) return undefined;
+  return { url, line, kind: node.type === "linkReference" ? "link" : "image" };
 }
 
 export function markdownAnchors(nodes: readonly RootContent[]): ReadonlySet<string> {

@@ -3,14 +3,15 @@ import { printCommandResult, type CommandResult } from "@avi2dg/mantis-shared";
 import { parseInvocation } from "./arguments";
 import type { Config } from "./config";
 import { gateNames, isGateName, loadGate, type GateName } from "./registry";
+import { configPath } from "./settings-change";
 import { readSnapshot, regularFile, type Snapshot } from "./snapshot";
 
 async function readConfig(snapshot: Snapshot): Promise<Config> {
-  const entry = snapshot.entries.get("mantis.core.json");
+  const entry = snapshot.entries.get(configPath);
   if (!entry) return {};
   if (!regularFile(entry)) throw new Error("mantis.core.json must be a regular file at HEAD.");
   const { decodeConfig } = await import("./config");
-  const source = snapshot.read(new Map([["mantis.core.json", entry]])).get("mantis.core.json");
+  const source = snapshot.read(new Map([[configPath, entry]])).get(configPath);
   if (source === undefined) throw new Error("Could not read mantis.core.json at HEAD.");
   return decodeConfig(source);
 }
