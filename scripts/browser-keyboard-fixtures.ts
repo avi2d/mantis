@@ -74,6 +74,24 @@ export const keyboardFixtures = [
     expected: { exit: 1, rule: "keyboard-no-focus-indicator", element: "#no-ring" },
   },
   {
+    path: "/keyboard-shadow-host",
+    name: "a shadow host that delegates focus is not reported unreachable when Tab enters its content",
+    body: `<keyboard-host id="shadow-host" tabindex="0"></keyboard-host>
+      <script>customElements.define("keyboard-host", class extends HTMLElement {
+        constructor() {
+          super();
+          this.attachShadow({ mode: "open", delegatesFocus: true }).innerHTML = "<button>Shadow stop</button>";
+        }
+      });</script>`,
+    expected: { exit: 0 },
+  },
+  {
+    path: "/keyboard-frame-content",
+    name: "an iframe with tabindex is not reported unreachable when Tab enters its document",
+    body: `<iframe id="frame-host" tabindex="0" title="Nested frame" srcdoc='<!doctype html><html lang="en"><title>Nested frame</title><main aria-label="Nested frame"><h1>Nested frame</h1><button>Frame stop</button></main></html>'></iframe>`,
+    expected: { exit: 0 },
+  },
+  {
     path: "/keyboard-native-segments",
     name: "native date and time segments do not trap focus or hide later controls",
     body: Array.from({ length: 4 }, () => ["date", "time", "datetime-local", "month", "week"]
