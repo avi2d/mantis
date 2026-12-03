@@ -9,6 +9,7 @@ import {
 import { adrIndexFixture } from "./core-adr-fixtures";
 import { copyFixture, cssSizeFixture } from "./core-budget-fixtures";
 import { docsFixture, templatesFixture } from "./core-docs-fixtures";
+import { standardsFixture } from "./core-standards-fixtures";
 import { suppressionsFixture } from "./core-suppressions-fixtures";
 import { packWorkspacePackage } from "./pack-workspace";
 
@@ -174,7 +175,7 @@ try {
   const lazyChunks = await inspectArchive();
   await install();
   await checkPublicImports(lazyChunks);
-  for (const fixture of [templatesFixture, suppressionsFixture, cssSizeFixture, copyFixture, adrIndexFixture, docsFixture, recordPointersFixture, batchFixture, commentsFixture, snapshotFixture, changesFixture, configFixture, historyFixture]) {
+  for (const fixture of [standardsFixture, templatesFixture, suppressionsFixture, cssSizeFixture, copyFixture, adrIndexFixture, docsFixture, recordPointersFixture, batchFixture, commentsFixture, snapshotFixture, changesFixture, configFixture, historyFixture]) {
     await fixture(await fixtureRepo());
   }
   await checkTruncatedGitOutput();
