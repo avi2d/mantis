@@ -151,6 +151,27 @@ Excluded elements are skipped in the load read and each focus read.
 Browser rejects invalid motion settings with the same error as other invalid plan fields.
 Chromium checks CSS selector syntax when it opens a selected route.
 
+### Assets
+
+Set `"assets": true` to check the failed requests from each route's initial load.
+The check is off if `assets` is absent or false.
+
+```json
+{ "assets": true }
+```
+
+Browser listens from navigation until load plus a 500 millisecond settle.
+The check does not include requests from hooks or the keyboard walk, or requests that start after the settle.
+
+| Rule | Finding |
+| --- | --- |
+| `asset-request-failed` | A request failed to load. The finding names the URL and the browser error. |
+| `asset-http-error` | A response returned HTTP 400 or higher. The finding names the URL and status. |
+
+One resource can produce more than one finding.
+A missing stylesheet can report an HTTP error and a failed request.
+A value other than true or false makes the plan invalid.
+
 ### Weight
 
 The weight check measures the bytes the browser receives while each route loads.
@@ -248,13 +269,69 @@ export const checks: Checks = async (page) =>
     : [{ rule: "one-main-heading", element: "main h1" }];
 ```
 
+#### Live scenarios
+
+A repository can call its own scenarios from the named `checks` function.
+Browser does not accept an array of scenarios as the export.
+The caller owns the live server, test data, and assertions.
+A separate browser context lets the caller choose a viewport without changing the page that Browser checks.
+
+This plan checks the built site at `/` and loads `hooks.ts` from the repository root:
+
+```json
+{
+  "site": "dist",
+  "routes": [{ "path": "/", "file": "index.html" }],
+  "hooks": "./hooks.ts"
+}
+```
+
+In this example, `live-scenario.ts` opens the live URL and checks the heading:
+
+```ts
+import type { Checks } from "@avi2dg/mantis-browser/hooks";
+
+export async function runLiveScenario(page: Parameters<Checks>[0], url: string) {
+  await page.goto(url);
+  if ((await page.locator("h1").textContent()) !== "Ready") {
+    throw new Error("Expected the live heading to be Ready");
+  }
+}
+```
+
+The caller starts the live server and sets `LIVE_URL` before running the installed `mantis-browser check` command.
+The `hooks.ts` file opens a page in a separate context and closes the context whether the scenario passes or throws:
+
+```ts
+import type { Checks } from "@avi2dg/mantis-browser/hooks";
+import { runLiveScenario } from "./live-scenario";
+
+export const checks: Checks = async (page) => {
+  const url = process.env.LIVE_URL;
+  if (!url) throw new Error("Set LIVE_URL to the live page URL");
+  const browser = page.context().browser();
+  if (!browser) throw new Error("The live scenario needs a browser");
+
+  const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
+  try {
+    await runLiveScenario(await context.newPage(), url);
+    return [];
+  } finally {
+    await context.close();
+  }
+};
+```
+
+The function returns no findings if the scenario passes.
+If the scenario throws, Browser reports the message as a `hook` finding on `document` for the configured route and exits 1.
+
 ### Exit codes
 
 | Result | Exit | Report |
 | --- | --- | --- |
 | Clean run | 0 | Standard output names the routes checked. |
 | Docs-only skip or empty shard | 0 | Standard output says that no page was checked. |
-| Axe violation, keyboard finding, contrast finding, motion finding, weight finding, shift finding, pixel finding, or hook finding | 1 | Standard output names the route, rule, and element. A thrown hook reports rule `hook` and element `document`. A contrast finding also names the measured ratio and its threshold. A motion finding also names the animated property and its duration. A weight finding also names the budget, the measured bytes, and the largest resources. A shift finding also names the threshold, the measured score, and the elements that moved most. A pixel finding also names the viewport, the written images, and either the changed dimensions or the threshold and measured share. |
+| Axe violation, keyboard finding, contrast finding, motion finding, asset finding, weight finding, shift finding, pixel finding, or hook finding | 1 | Standard output names the route, rule, and element. A thrown hook reports rule `hook` and element `document`. A contrast finding also names the measured ratio and its threshold. A motion finding also names the animated property and its duration. A weight finding also names the budget, the measured bytes, and the largest resources. A shift finding also names the threshold, the measured score, and the elements that moved most. A pixel finding also names the viewport, the written images, and either the changed dimensions or the threshold and measured share. |
 | Missing declared file | 1 | Standard output names the route and the declared file. |
 | Missing pixel baseline | 1 | Standard output names the route and the baseline file, and reports rule `pixel-missing`. |
 | Setup or config error | 2 | Standard error names the problem. Examples include missing Chromium, an invalid plan, and a hook without a named `checks` function. |
@@ -264,8 +341,11 @@ export const checks: Checks = async (page) =>
 `bun run check:browser-pack` installs the tarball with npm in a clean consumer outside the workspace.
 The check verifies that npm leaves the browser cache absent and that only `mantis-browser install` fills it.
 It runs the installed bin on a clean page and a page with an unnamed button.
+The asset fixtures show that a missing stylesheet fails only with opt-in and passes after the file is restored.
 A hook checks that the stylesheet loads and that no Tab press has reached the page.
 The hook also reports a heading finding.
+A separate hook runs a live scenario in its own context against a caller-owned loopback server.
+The installed command passes when the live heading matches and exits 1 with a hook finding when the scenario throws.
 The keyboard fixtures cover native date and time segments, closed-shadow controls, and animated element and pseudo-element focus rings.
 They also cover many reachable links and roving composite widgets.
 A shadow host that delegates focus and an iframe with tabindex pass when Tab enters their content.

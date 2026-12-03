@@ -44,6 +44,7 @@ type Plan = {
   readonly keyboard?: TogglePlan;
   readonly contrast?: TogglePlan;
   readonly motion?: TogglePlan;
+  readonly assets?: boolean;
   readonly weight?: WeightBudget;
   readonly shift?: number;
   readonly pixel?: PixelPlan;
@@ -87,8 +88,8 @@ function isTogglePlan(value: unknown): value is TogglePlan {
 
 function isPlan(value: unknown): value is Plan {
   if (!isObject(value)) return false;
-  const { site, routes, hooks, keyboard, contrast, motion, weight, shift, pixel } = value;
-  return Object.keys(value).every((key) => key === "site" || key === "routes" || key === "hooks" || key === "keyboard" || key === "contrast" || key === "motion" || key === "weight" || key === "shift" || key === "pixel")
+  const { site, routes, hooks, keyboard, contrast, motion, assets, weight, shift, pixel } = value;
+  return Object.keys(value).every((key) => key === "site" || key === "routes" || key === "hooks" || key === "keyboard" || key === "contrast" || key === "motion" || key === "assets" || key === "weight" || key === "shift" || key === "pixel")
     && typeof site === "string" && site.length > 0 && !site.includes("\0")
     && Array.isArray(routes) && routes.length > 0 && routes.every(isRouteEntry)
     && new Set(routes.map(({ path }) => routePathname(path))).size === routes.length
@@ -96,6 +97,7 @@ function isPlan(value: unknown): value is Plan {
     && (keyboard === undefined || isTogglePlan(keyboard))
     && (contrast === undefined || isTogglePlan(contrast))
     && (motion === undefined || isTogglePlan(motion))
+    && (assets === undefined || typeof assets === "boolean")
     && (weight === undefined || isWeightPlan(weight))
     && (shift === undefined || isShiftPlan(shift))
     && (pixel === undefined || isPixelPlan(pixel));
@@ -152,6 +154,7 @@ async function run(args: readonly string[], directory: string): Promise<CheckRes
       keyboardExclusions: checkExclusions(plan.keyboard),
       contrastExclusions: checkExclusions(plan.contrast),
       motionExclusions: checkExclusions(plan.motion),
+      assets: plan.assets === true,
       weightBudget: plan.weight,
       shiftBudget: plan.shift,
       pixelPlan: plan.pixel,
