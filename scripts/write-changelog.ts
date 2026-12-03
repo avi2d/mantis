@@ -1,10 +1,13 @@
 import { version } from "../package.json";
 
-if (version === "0.0.0") process.exit(0);
-
 const changelog = Bun.file("CHANGELOG.md");
 const before = await changelog.text();
-const firstRelease = !before.includes("\n## ");
+const firstSection = before.indexOf("\n## ");
+if (version === "0.0.0") {
+  await changelog.write(firstSection === -1 ? before : `${before.slice(0, firstSection).trimEnd()}\n`);
+  process.exit(0);
+}
+const firstRelease = firstSection === -1;
 try {
   if (firstRelease) {
     // Checks needs a newer recorded version to omit the unreleased 0.0.0.
