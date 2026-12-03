@@ -105,6 +105,59 @@ async function checkResized(): Promise<void> {
   }
 }
 
+function recordNewOutputs(outputs: readonly string[], outputNames: Set<string>): void {
+  equal(outputs.length, 2, "only the changed route's actual and diff images remain");
+  for (const suffix of [".actual.png", ".diff.png"]) {
+    const output = outputs.find((name) => name.endsWith(suffix));
+    ok(output !== undefined, "changed route writes " + suffix);
+    ok(!outputNames.has(output), "changed route cannot reuse another route's output: " + output);
+    outputNames.add(output);
+  }
+}
+
+async function checkRouteIsolation(): Promise<void> {
+  const pages = [
+    { path: "/", file: "pixel-root.html", color: "black" },
+    { path: "/index", file: "pixel-index.html", color: "white" },
+    { path: "/docs/", file: "pixel-docs.html", color: "black" },
+    { path: "/docs/index", file: "pixel-docs-index.html", color: "white" },
+  ] as const;
+  const distinctRoutes = pages.map(({ path, file }) => ({ path, file }));
+  const baselines = "pixel-by-route";
+  const directory = join(project, baselines, process.platform);
+  const pngs = new Bun.Glob("**/*.png");
+  const files = async () => (await Array.fromAsync(pngs.scan(directory))).sort();
+  const paint = (file: string, color: "black" | "white") => Bun.write(join(project, "site", file),
+    fixturePage(`<div style="width:320px;height:180px;background:${color}"></div>`));
+  const checked = "checked routes: " + distinctRoutes.map(({ path }) => JSON.stringify(path)).join(", ");
+
+  await Promise.all(pages.map(({ file, color }) => paint(file, color)));
+  await Bun.write(config, JSON.stringify({ site: "site", routes: distinctRoutes, pixel: { ...pixel, baselines } }));
+  await browserCase("updating colliding route names checks all four pages", ["--pixel-update"], 0, "stdout", checked);
+  await browserCase("unchanged routes cannot read another route's baseline", [], 0, "stdout", checked);
+  const baselineNames = await files();
+  equal(baselineNames.length, pages.length, "each route has its own baseline");
+  const baselineBytes = () => Promise.all(baselineNames.map((name) => Bun.file(join(directory, name)).bytes()));
+  const before = await baselineBytes();
+
+  const outputNames = new Set<string>();
+  for (const { path, file, color } of pages) {
+    await paint(file, color === "black" ? "white" : "black");
+    const changed = await browserCase("changing " + path + " cannot fail any other route", [], 1, "stdout", [
+      "route " + JSON.stringify(path) + ', rule "pixel"',
+      "share 0.062500 over threshold 0.01",
+    ]);
+    equal(changed.stdout.trim().split("\n").length, 1);
+    const outputs = (await files()).filter((name) => !baselineNames.includes(name));
+    recordNewOutputs(outputs, outputNames);
+    await paint(file, color);
+  }
+
+  await browserCase("restored routes pass and clear only their own outputs", [], 0, "stdout", checked);
+  deepStrictEqual(await files(), baselineNames);
+  deepStrictEqual(await baselineBytes(), before, "normal checks cannot replace any route's baseline");
+}
+
 async function checkInvalid(): Promise<void> {
   const shard = ["--shard=2/2"];
   const single = { site: "site", routes: [{ path: "/pixel-clean", file: "pixel-clean.html" }] };
@@ -132,5 +185,6 @@ export async function checkPixel(): Promise<void> {
   await checkUpdate();
   await checkNewRoute();
   await checkResized();
+  await checkRouteIsolation();
   await checkInvalid();
 }
