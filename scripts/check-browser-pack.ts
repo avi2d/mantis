@@ -5,6 +5,7 @@ import { dirname, join, sep } from "node:path";
 import { contrastFixtures, contrastStyles } from "./browser-contrast-fixtures";
 import { excludedTraps, keyboardFixtures, keyboardStyles } from "./browser-keyboard-fixtures";
 import { motionFixtures } from "./browser-motion-fixtures";
+import { checkAssets } from "./check-browser-assets";
 import { checkPixel } from "./check-browser-pixel";
 import { checkShift } from "./check-browser-shift";
 import { checkWeight } from "./check-browser-weight";
@@ -370,6 +371,7 @@ try {
   await checkPlan();
   await checkDocsScope();
   await checkChromium();
+  await checkAssets();
   await checkKeyboard();
   await checkContrast();
   await checkMotion();
