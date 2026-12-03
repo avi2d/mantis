@@ -10,6 +10,9 @@ const routes = [
 ];
 const pixel = { baselines: "pixel", threshold: 0.01 };
 const clean = "checked routes: \"/pixel-clean\", \"/pixel-changed\"";
+const cleanBaseline = "route-084305adcbe9cee7001dd8f08b2b05bf19d70a4c992209f4e4c5cd28f3704f8e@1280x720.png";
+const changedBaseline = "route-d28cc0ab28eb316e1f197190da4f0d825695b8c16ba2a92495d5d12d44061b92@1280x720.png";
+const newBaseline = "route-b422e614aab82695cc20716da646beb33924904bce804a4769c5284ddc9c5c92@1280x720.png";
 
 async function platformFiles(): Promise<string[]> {
   return readdir(join(project, "pixel", process.platform));
@@ -28,7 +31,7 @@ async function checkUpdate(): Promise<void> {
   const updated = await browserCase("pixel update writes baselines without leaving stale actual or diff images", ["--pixel-update"], 0, "stdout",
     "checked routes:");
   equal(updated.stdout, "mantis-browser: " + clean + "\n");
-  deepStrictEqual((await platformFiles()).sort(), ["pixel-changed@1280x720.png", "pixel-clean@1280x720.png"]);
+  deepStrictEqual((await platformFiles()).sort(), [cleanBaseline, changedBaseline]);
 }
 
 async function checkClean(): Promise<void> {
@@ -40,7 +43,7 @@ async function checkClean(): Promise<void> {
 }
 
 async function checkChanged(): Promise<void> {
-  const baseline = Bun.file(join(project, "pixel", process.platform, "pixel-changed@1280x720.png"));
+  const baseline = Bun.file(join(project, "pixel", process.platform, changedBaseline));
   const before = await baseline.bytes();
   await Bun.write(config, JSON.stringify({ site: "site", routes, pixel }));
   await Bun.write(join(project, "site/pixel-changed.html"),
@@ -70,11 +73,11 @@ async function checkNewRoute(): Promise<void> {
   await Bun.write(join(project, "site/pixel-new.html"), fixturePage("<button>Start</button>"));
   await Bun.write(config, JSON.stringify({ site: "site", routes: [{ path: "/pixel-new", file: "pixel-new.html" }], pixel }));
   await browserCase("route without a baseline names the baseline file", [], 1, "stdout",
-    ["route \"/pixel-new\"", "rule \"pixel-missing\"", join("pixel", process.platform, "pixel-new@1280x720.png")]);
+    ["route \"/pixel-new\"", "rule \"pixel-missing\"", join("pixel", process.platform, newBaseline)]);
   await Bun.write(config, JSON.stringify({ site: "site", routes: [{ path: "/pixel-new", file: "pixel-new.html" }] }));
   await browserCase("pixel update without a pixel field changes nothing", ["--pixel-update"], 0, "stdout",
     "checked routes: \"/pixel-new\"");
-  equal(await Bun.file(join(project, "pixel", process.platform, "pixel-new@1280x720.png")).exists(), false,
+  equal(await Bun.file(join(project, "pixel", process.platform, newBaseline)).exists(), false,
     "update without a pixel field must not create a baseline");
 }
 
