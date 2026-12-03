@@ -6,6 +6,7 @@ import {
   assertCase, batchFixture, changesFixture, commentsFixture, configFixture, historyFixture, recordPointersFixture, snapshotFixture,
   type CaseResult, type FixtureRepo,
 } from "./core-pack-fixtures";
+import { docsFixture } from "./core-docs-fixtures";
 import { packWorkspacePackage } from "./pack-workspace";
 
 const workspace = await realpath(join(import.meta.dir, ".."));
@@ -160,7 +161,7 @@ try {
   const lazyChunks = await inspectArchive();
   await install();
   await checkPublicImports(lazyChunks);
-  for (const fixture of [recordPointersFixture, batchFixture, commentsFixture, snapshotFixture, changesFixture, configFixture, historyFixture]) {
+  for (const fixture of [docsFixture, recordPointersFixture, batchFixture, commentsFixture, snapshotFixture, changesFixture, configFixture, historyFixture]) {
     await fixture(await fixtureRepo());
   }
   await checkTruncatedGitOutput();
