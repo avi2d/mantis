@@ -9,6 +9,7 @@ import { checkAssets } from "./check-browser-assets";
 import { checkLiveHook } from "./check-browser-hooks";
 import { checkPixel } from "./check-browser-pixel";
 import { checkShift } from "./check-browser-shift";
+import { checkViewport } from "./check-browser-viewport";
 import { checkWeight } from "./check-browser-weight";
 import { bin, browserCase, browsers, command, consumer, fixturePage, git, project, run, scratch, stop } from "./browser-pack-harness";
 import { packBrowser } from "./pack-browser";
@@ -372,6 +373,7 @@ try {
   await checkPlan();
   await checkDocsScope();
   await checkChromium();
+  await checkViewport();
   await checkAssets();
   await checkLiveHook();
   await checkKeyboard();

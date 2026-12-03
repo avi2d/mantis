@@ -1,12 +1,12 @@
+import { createHash } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, normalize, sep } from "node:path";
 import { PNG } from "pngjs";
 import pixelmatch from "pixelmatch";
 import type { Page } from "playwright-core";
-import type { Route } from "./site";
+import { routePathname, type Route } from "./site";
+import type { Viewport } from "./viewport";
 
-export const PIXEL_VIEWPORT = { width: 1280, height: 720 } as const;
-const PIXEL_VIEWPORT_NAME = PIXEL_VIEWPORT.width + "x" + PIXEL_VIEWPORT.height;
 export const PIXEL_SETTLE_MS = 500;
 
 export type PixelPlan = {
@@ -33,10 +33,9 @@ export function isPixelPlan(value: unknown): value is PixelPlan {
   return typeof threshold === "number" && Number.isFinite(threshold) && threshold >= 0 && threshold < 1;
 }
 
-function baselineFile(path: string): string {
-  if (path === "/") return "index@" + PIXEL_VIEWPORT_NAME + ".png";
-  const rest = path.slice(1);
-  return (rest.endsWith("/") ? rest + "index" : rest) + "@" + PIXEL_VIEWPORT_NAME + ".png";
+function baselineFile(path: string, viewportName: string): string {
+  const key = createHash("sha256").update(routePathname(path)).digest("hex");
+  return "route-" + key + "@" + viewportName + ".png";
 }
 
 function outputFile(absolute: string, suffix: string): string {
@@ -64,8 +63,10 @@ export async function checkPixel(
   directory: string,
   plan: PixelPlan,
   update: boolean,
+  viewport: Viewport,
 ): Promise<readonly PixelFinding[]> {
-  const file = baselineFile(route.path);
+  const viewportName = viewport.width + "x" + viewport.height;
+  const file = baselineFile(route.path, viewportName);
   const absolute = join(directory, plan.baselines, process.platform, file);
   const relative = join(plan.baselines, process.platform, file);
   if (update) {
@@ -79,7 +80,7 @@ export async function checkPixel(
   if (!await Bun.file(absolute).exists()) {
     return [{
       rule: "pixel-missing",
-      element: PIXEL_VIEWPORT_NAME,
+      element: viewportName,
       message: "missing baseline " + JSON.stringify(relative) + "; run with --pixel-update to write it",
     }];
   }
@@ -104,7 +105,7 @@ export async function checkPixel(
   await Bun.write(diffAbsolute, PNG.sync.write(diff));
   return [{
     rule: "pixel",
-    element: PIXEL_VIEWPORT_NAME,
+    element: viewportName,
     message: (sameSize
       ? "share " + share.toFixed(6) + " over threshold " + plan.threshold
       : "size " + actual.width + "x" + actual.height + " differs from baseline " + expected.width + "x" + expected.height)

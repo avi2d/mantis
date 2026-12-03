@@ -33,6 +33,7 @@ Run the checks from the workspace root:
 1. Build your site and declare its built files in `mantis.browser.json`.
 1. Run `bunx mantis-browser check` from your repository root.
 
+Set `viewport` in `mantis.browser.json` to run the built-in checks at a different size.
 The keyboard check is on by default.
 Set `"keyboard": false` to turn it off or use `keyboard.exclude` to omit elements by CSS selector in `mantis.browser.json`.
 The contrast check is on by default.
@@ -49,7 +50,7 @@ The pixel check runs only when `pixel` sets the baseline folder and the maximum 
 Set the folder holding per platform baselines and the share a route may differ in `mantis.browser.json`.
 Run `mantis-browser check --pixel-update` to write the baselines for the current platform.
 
-See the [Browser plan and exit codes](docs/browser-pilot.md#browser-command) for route mapping, keyboard rules, contrast rules, motion rules, asset rules, weight rules, shift rules, pixel rules, hooks, and flags.
+See the [Browser plan and exit codes](docs/browser-pilot.md#browser-command) for route mapping, viewport, keyboard, contrast, motion, asset, weight, shift, and pixel rules, hooks, and flags.
 
 ## Where things are
 

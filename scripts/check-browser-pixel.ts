@@ -10,6 +10,9 @@ const routes = [
 ];
 const pixel = { baselines: "pixel", threshold: 0.01 };
 const clean = "checked routes: \"/pixel-clean\", \"/pixel-changed\"";
+const cleanBaseline = "route-084305adcbe9cee7001dd8f08b2b05bf19d70a4c992209f4e4c5cd28f3704f8e@1280x720.png";
+const changedBaseline = "route-d28cc0ab28eb316e1f197190da4f0d825695b8c16ba2a92495d5d12d44061b92@1280x720.png";
+const newBaseline = "route-b422e614aab82695cc20716da646beb33924904bce804a4769c5284ddc9c5c92@1280x720.png";
 
 async function platformFiles(): Promise<string[]> {
   return readdir(join(project, "pixel", process.platform));
@@ -28,7 +31,7 @@ async function checkUpdate(): Promise<void> {
   const updated = await browserCase("pixel update writes baselines without leaving stale actual or diff images", ["--pixel-update"], 0, "stdout",
     "checked routes:");
   equal(updated.stdout, "mantis-browser: " + clean + "\n");
-  deepStrictEqual((await platformFiles()).sort(), ["pixel-changed@1280x720.png", "pixel-clean@1280x720.png"]);
+  deepStrictEqual((await platformFiles()).sort(), [cleanBaseline, changedBaseline]);
 }
 
 async function checkClean(): Promise<void> {
@@ -40,7 +43,7 @@ async function checkClean(): Promise<void> {
 }
 
 async function checkChanged(): Promise<void> {
-  const baseline = Bun.file(join(project, "pixel", process.platform, "pixel-changed@1280x720.png"));
+  const baseline = Bun.file(join(project, "pixel", process.platform, changedBaseline));
   const before = await baseline.bytes();
   await Bun.write(config, JSON.stringify({ site: "site", routes, pixel }));
   await Bun.write(join(project, "site/pixel-changed.html"),
@@ -70,11 +73,11 @@ async function checkNewRoute(): Promise<void> {
   await Bun.write(join(project, "site/pixel-new.html"), fixturePage("<button>Start</button>"));
   await Bun.write(config, JSON.stringify({ site: "site", routes: [{ path: "/pixel-new", file: "pixel-new.html" }], pixel }));
   await browserCase("route without a baseline names the baseline file", [], 1, "stdout",
-    ["route \"/pixel-new\"", "rule \"pixel-missing\"", join("pixel", process.platform, "pixel-new@1280x720.png")]);
+    ["route \"/pixel-new\"", "rule \"pixel-missing\"", join("pixel", process.platform, newBaseline)]);
   await Bun.write(config, JSON.stringify({ site: "site", routes: [{ path: "/pixel-new", file: "pixel-new.html" }] }));
   await browserCase("pixel update without a pixel field changes nothing", ["--pixel-update"], 0, "stdout",
     "checked routes: \"/pixel-new\"");
-  equal(await Bun.file(join(project, "pixel", process.platform, "pixel-new@1280x720.png")).exists(), false,
+  equal(await Bun.file(join(project, "pixel", process.platform, newBaseline)).exists(), false,
     "update without a pixel field must not create a baseline");
 }
 
@@ -105,6 +108,59 @@ async function checkResized(): Promise<void> {
   }
 }
 
+function recordNewOutputs(outputs: readonly string[], outputNames: Set<string>): void {
+  equal(outputs.length, 2, "only the changed route's actual and diff images remain");
+  for (const suffix of [".actual.png", ".diff.png"]) {
+    const output = outputs.find((name) => name.endsWith(suffix));
+    ok(output !== undefined, "changed route writes " + suffix);
+    ok(!outputNames.has(output), "changed route cannot reuse another route's output: " + output);
+    outputNames.add(output);
+  }
+}
+
+async function checkRouteIsolation(): Promise<void> {
+  const pages = [
+    { path: "/", file: "pixel-root.html", color: "black" },
+    { path: "/index", file: "pixel-index.html", color: "white" },
+    { path: "/docs/", file: "pixel-docs.html", color: "black" },
+    { path: "/docs/index", file: "pixel-docs-index.html", color: "white" },
+  ] as const;
+  const distinctRoutes = pages.map(({ path, file }) => ({ path, file }));
+  const baselines = "pixel-by-route";
+  const directory = join(project, baselines, process.platform);
+  const pngs = new Bun.Glob("**/*.png");
+  const files = async () => (await Array.fromAsync(pngs.scan(directory))).sort();
+  const paint = (file: string, color: "black" | "white") => Bun.write(join(project, "site", file),
+    fixturePage(`<div style="width:320px;height:180px;background:${color}"></div>`));
+  const checked = "checked routes: " + distinctRoutes.map(({ path }) => JSON.stringify(path)).join(", ");
+
+  await Promise.all(pages.map(({ file, color }) => paint(file, color)));
+  await Bun.write(config, JSON.stringify({ site: "site", routes: distinctRoutes, pixel: { ...pixel, baselines } }));
+  await browserCase("updating colliding route names checks all four pages", ["--pixel-update"], 0, "stdout", checked);
+  await browserCase("unchanged routes cannot read another route's baseline", [], 0, "stdout", checked);
+  const baselineNames = await files();
+  equal(baselineNames.length, pages.length, "each route has its own baseline");
+  const baselineBytes = () => Promise.all(baselineNames.map((name) => Bun.file(join(directory, name)).bytes()));
+  const before = await baselineBytes();
+
+  const outputNames = new Set<string>();
+  for (const { path, file, color } of pages) {
+    await paint(file, color === "black" ? "white" : "black");
+    const changed = await browserCase("changing " + path + " cannot fail any other route", [], 1, "stdout", [
+      "route " + JSON.stringify(path) + ', rule "pixel"',
+      "share 0.062500 over threshold 0.01",
+    ]);
+    equal(changed.stdout.trim().split("\n").length, 1);
+    const outputs = (await files()).filter((name) => !baselineNames.includes(name));
+    recordNewOutputs(outputs, outputNames);
+    await paint(file, color);
+  }
+
+  await browserCase("restored routes pass and clear only their own outputs", [], 0, "stdout", checked);
+  deepStrictEqual(await files(), baselineNames);
+  deepStrictEqual(await baselineBytes(), before, "normal checks cannot replace any route's baseline");
+}
+
 async function checkInvalid(): Promise<void> {
   const shard = ["--shard=2/2"];
   const single = { site: "site", routes: [{ path: "/pixel-clean", file: "pixel-clean.html" }] };
@@ -132,5 +188,6 @@ export async function checkPixel(): Promise<void> {
   await checkUpdate();
   await checkNewRoute();
   await checkResized();
+  await checkRouteIsolation();
   await checkInvalid();
 }

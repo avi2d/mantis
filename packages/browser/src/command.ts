@@ -5,6 +5,7 @@ import { printCommandResult, readGitScope, type CommandResult } from "@avi2dg/ma
 import { isPixelPlan, type PixelPlan } from "./pixel";
 import { readSite, routePathname, type Route } from "./site";
 import { isShiftPlan } from "./shift";
+import { DEFAULT_VIEWPORT, isViewport, type Viewport } from "./viewport";
 import { isWeightPlan, type WeightBudget } from "./weight";
 
 const PLAN = "mantis.browser.json";
@@ -48,6 +49,7 @@ type Plan = {
   readonly weight?: WeightBudget;
   readonly shift?: number;
   readonly pixel?: PixelPlan;
+  readonly viewport?: Viewport;
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -88,8 +90,8 @@ function isTogglePlan(value: unknown): value is TogglePlan {
 
 function isPlan(value: unknown): value is Plan {
   if (!isObject(value)) return false;
-  const { site, routes, hooks, keyboard, contrast, motion, assets, weight, shift, pixel } = value;
-  return Object.keys(value).every((key) => key === "site" || key === "routes" || key === "hooks" || key === "keyboard" || key === "contrast" || key === "motion" || key === "assets" || key === "weight" || key === "shift" || key === "pixel")
+  const { site, routes, hooks, keyboard, contrast, motion, assets, weight, shift, pixel, viewport } = value;
+  return Object.keys(value).every((key) => key === "site" || key === "routes" || key === "hooks" || key === "keyboard" || key === "contrast" || key === "motion" || key === "assets" || key === "weight" || key === "shift" || key === "pixel" || key === "viewport")
     && typeof site === "string" && site.length > 0 && !site.includes("\0")
     && Array.isArray(routes) && routes.length > 0 && routes.every(isRouteEntry)
     && new Set(routes.map(({ path }) => routePathname(path))).size === routes.length
@@ -100,7 +102,8 @@ function isPlan(value: unknown): value is Plan {
     && (assets === undefined || typeof assets === "boolean")
     && (weight === undefined || isWeightPlan(weight))
     && (shift === undefined || isShiftPlan(shift))
-    && (pixel === undefined || isPixelPlan(pixel));
+    && (pixel === undefined || isPixelPlan(pixel))
+    && (viewport === undefined || isViewport(viewport));
 }
 
 function result(kind: CommandResult["kind"], message: string): CommandResult {
@@ -159,6 +162,7 @@ async function run(args: readonly string[], directory: string): Promise<CheckRes
       shiftBudget: plan.shift,
       pixelPlan: plan.pixel,
       pixelUpdate: options.pixelUpdate,
+      viewport: plan.viewport ?? DEFAULT_VIEWPORT,
     });
     if (outcome.kind === "invalid-plan") return result("refused", INVALID_PLAN);
     const { findings } = outcome;
