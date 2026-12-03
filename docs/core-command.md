@@ -59,6 +59,17 @@ The index must link to each record once, in path order.
 The index itself and nested files are not records.
 Change scope checks the full index when the declaration, index, or records change.
 
+## Copy
+
+The `copy` gate checks the sentence length of text in declared tracked Markdown and HTML files.
+It counts words in prose, not link destinations, code, styles, or scripts.
+It reads HTML as written and does not build a site or apply a stylesheet.
+A sentence can use the full word limit.
+
+Both scopes refuse an input pattern that matches no tracked file of the supported types.
+Patterns use repository-relative paths with optional `*`, `**`, and `?` wildcards.
+Change scope checks whole changed files and rechecks all selected files when the policy changes.
+
 ## Config
 
 Core reads optional `mantis.core.json` from `HEAD` in either scope.
@@ -66,11 +77,14 @@ It refuses unknown fields and duplicate gate names.
 
 | Key | Value |
 | --- | --- |
-| `lint.gates` | An array of gates to run with `mantis lint`. Available gates are `comments`, `docs`, and `adr-index`. |
+| `lint.gates` | An array of gates to run with `mantis lint`. Available gates are `comments`, `docs`, `adr-index`, and `copy`. |
 | `comments.trackerKeyPrefixes` | An array of prefixes such as `["TASK"]`. Each prefix starts with a letter and can contain ASCII letters, digits, underscores, and hyphens. |
 
 | `adrIndex.directory` | The repository-relative directory that holds the records. |
 | `adrIndex.index` | The repository-relative path to the Markdown index. |
+
+| `copy.inputs` | A nonempty array of patterns for tracked `.md`, `.html`, or `.htm` files. |
+| `copy.maxSentenceWords` | A positive integer word limit. |
 
 The package exports the editor schema at `@avi2dg/mantis/config.schema.json`.
 

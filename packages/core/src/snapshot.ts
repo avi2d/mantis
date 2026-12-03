@@ -2,7 +2,7 @@ import { runGit } from "@avi2dg/mantis-shared";
 
 export type ScopeChoice = { readonly kind: "tree" } | { readonly kind: "change"; readonly base: string };
 
-type Entry = { readonly mode: string; readonly oid: string };
+export type Entry = { readonly mode: string; readonly oid: string };
 
 export type Snapshot = {
   readonly entries: ReadonlyMap<string, Entry>;

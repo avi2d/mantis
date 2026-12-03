@@ -1,6 +1,7 @@
 const registry = {
   comments: () => import("./comments").then(({ checkComments }) => checkComments),
   "adr-index": () => import("./adr-index").then(({ checkAdrIndex }) => checkAdrIndex),
+  copy: () => import("./copy").then(({ checkCopy }) => checkCopy),
   docs: () => import("./docs").then(({ checkDocs }) => checkDocs),
 };
 
