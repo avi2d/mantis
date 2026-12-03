@@ -185,7 +185,7 @@ URLs without an origin, such as `data:` URLs, do not count as requests to anothe
 | `asset-request-failed` | A request failed to load. The finding names the URL and the browser error. |
 | `asset-http-error` | A response returned HTTP 400 or higher. The finding names the URL and status. |
 | `asset-console-error` | In strict mode, the page logged a console error. The finding includes the console message. |
-| `asset-page-error` | In strict mode, an uncaught exception occurred. The finding includes the error name and message. |
+| `asset-page-error` | In strict mode, an uncaught exception occurred. The finding includes the error message, with its name when it has one. |
 | `asset-cross-origin-request` | In strict mode, the page made a request to another origin. The finding names the URL. |
 
 One resource can produce more than one finding.
