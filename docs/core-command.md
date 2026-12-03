@@ -61,6 +61,7 @@ Both scopes refuse missing assigned documents.
 
 The package exports Markdown files at `@avi2dg/mantis/templates/*.md`.
 Available templates are `readme`, `changelog`, `adr`, `vision`, `explanation`, `how-to`, `reference`, and `tutorial`.
+Each template shows its prompts in square brackets, such as `[Project name]`, for you to replace.
 Installing Core does not copy templates into your repository.
 
 ## Decision record index
@@ -74,6 +75,7 @@ Change scope checks the full index when the declaration, index, or records chang
 
 The `copy` gate checks the sentence length of text in declared tracked Markdown and HTML files.
 It counts words in prose, not link destinations, code, styles, or scripts.
+In Markdown, it also skips the text inside inline HTML `<code>`, `<kbd>`, and `<samp>` elements.
 Each Markdown or HTML table cell is checked on its own.
 It reads HTML as written and does not build a site or apply a stylesheet.
 A sentence can use the full word limit.
@@ -95,6 +97,7 @@ The `suppressions` gate reads tracked `oxlint-suppressions.json` and `stylelint-
 It does not run either linter or write suppression files.
 Tree scope reports each positive count.
 Change scope reports new or larger counts for each tool, file, and rule.
+A file renamed in the change is compared with the counts at its old path.
 A missing native file provides no counts.
 If neither snapshot has a native file, the gate skips.
 

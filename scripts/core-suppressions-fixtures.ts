@@ -31,4 +31,17 @@ export async function suppressionsFixture({ commit, check, git }: FixtureRepo): 
   await check("explains that it skipped rather than checking missing files", gate, {
     exit: 0, stdout: "mantis: suppressions (tree): skipped; no tracked native suppression files\n", stderr: "",
   });
+  const renamed = (path: string, count: number) => JSON.stringify({ [path]: { "no-debugger": { count } } });
+  await commit({ "src/a.js": "debugger;\n", [oxlint]: renamed("src/a.js", 1) });
+  const beforeRename = await git("rev-parse", "HEAD");
+  await git("mv", "src/a.js", "src/b.js");
+  await commit({ [oxlint]: renamed("src/b.js", 1) });
+  await check("does not report a carried count as growth after git mv", [...gate, "--base", beforeRename], {
+    exit: 0, stdout: "mantis: suppressions (change): checked 1 native suppression file; no findings\n", stderr: "",
+  });
+  await commit({ [oxlint]: renamed("src/b.js", 2) });
+  await check("does not let a rename hide growth at the new path", [...gate, "--base", beforeRename], {
+    exit: 1, stdout: 'mantis: suppressions [suppression-count] src/b.js: Reduce "no-debugger" in oxlint-suppressions.json from 2 to at most 1.\n',
+    stderr: "",
+  });
 }

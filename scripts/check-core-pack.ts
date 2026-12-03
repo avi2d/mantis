@@ -108,6 +108,21 @@ async function checkPublicImports(lazyChunks: readonly string[]) {
       console.log(name);
     }`, ...templateNames], consumer);
   deepEqual(templates.split("\n"), templateNames, "all generic templates resolve through the installed package exports");
+  const rawHtml = await command([process.execPath, "-e",
+    `import { fromMarkdown } from "mdast-util-from-markdown";
+    const found = {};
+    const visit = (node, name) => {
+      if (node.type === "html") found[name].push(node.value);
+      for (const child of node.children ?? []) visit(child, name);
+    };
+    for (const [name, path] of process.argv.slice(1).map((arg) => arg.split("=", 2))) {
+      found[name] = [];
+      visit(fromMarkdown(await Bun.file(path).text()), name);
+    }
+    console.log(JSON.stringify(found));`,
+    ...templateNames.map((name) => `${name}=${join(installed, "dist/templates", `${name}.md`)}`)], join(workspace, "packages/core"));
+  deepEqual(JSON.parse(rawHtml), Object.fromEntries(templateNames.map((name) => [name, []])),
+    "no packed template prompt parses as raw HTML that a Markdown renderer hides");
   const decoder = lazyChunks.find((path) => path.startsWith("dist/config-"));
   ok(decoder);
   const helpChunks = await staticChunks("dist/command.js");

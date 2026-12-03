@@ -15,7 +15,7 @@ export function* htmlElements(source: string): Generator<DefaultTreeAdapterTypes
 
 export type TextPart = { readonly text: string; readonly line: number };
 
-const excluded = new Set(["code", "kbd", "pre", "samp", "script", "style", "template"]);
+export const excludedElements: ReadonlySet<string> = new Set(["code", "kbd", "pre", "samp", "script", "style", "template"]);
 const boundaries = new Set([
   "address", "article", "aside", "blockquote", "br", "caption", "dd", "div", "dl", "dt", "fieldset",
   "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header",
@@ -25,7 +25,7 @@ const boundaries = new Set([
 function* htmlParts(node: Node, lineOffset: number): Generator<TextPart | "boundary"> {
   const line = (node.sourceCodeLocation?.startLine ?? 1) + lineOffset;
   if ("value" in node) yield { text: node.value, line };
-  if ("tagName" in node && excluded.has(node.tagName)) {
+  if ("tagName" in node && excludedElements.has(node.tagName)) {
     yield { text: " ", line };
     return;
   }

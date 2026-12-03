@@ -1,24 +1,43 @@
+import type { RootContent } from "mdast";
 import { budgetInputs } from "./budget-inputs";
 import type { Policies } from "./policy-settings";
 import type { Finding, GateResult } from "./gate-result";
-import { htmlText, type TextPart } from "./html";
+import { excludedElements, htmlText, type TextPart } from "./html";
 import { markdownFile, markdownNodes, parseMarkdown } from "./markdown";
 import { settingsChanged } from "./settings-change";
 import type { Snapshot } from "./snapshot";
 
 const sentences = new Intl.Segmenter("und", { granularity: "sentence" });
 const word = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu;
+const inlineTag = /^<(\/?)([a-z][a-z\d-]*)[\s/>]/i;
+
+function excludedTagDepth(depth: number, html: string): number {
+  const tag = inlineTag.exec(html);
+  if (!tag || !excludedElements.has(tag[2].toLowerCase())) return depth;
+  return tag[1] ? Math.max(0, depth - 1) : depth + 1;
+}
+
+function inlineParts(block: RootContent): TextPart[] {
+  const parts: TextPart[] = [];
+  let hidden = 0;
+  for (const child of markdownNodes(block)) {
+    const line = child.position?.start.line ?? 1;
+    if (child.type === "html") {
+      const depth = excludedTagDepth(hidden, child.value);
+      if (depth > hidden) parts.push({ text: " ", line });
+      hidden = depth;
+    }
+    if (hidden > 0) continue;
+    if (child.type === "text") parts.push({ text: child.value, line });
+    if (child.type === "break" || child.type === "inlineCode") parts.push({ text: " ", line });
+  }
+  return parts;
+}
 
 function* markdownText(source: string): Generator<readonly TextPart[]> {
   for (const node of markdownNodes(parseMarkdown(source))) {
     if (node.type === "html") yield* htmlText(node.value, node.position?.start.line ?? 1);
-    if (node.type !== "paragraph" && node.type !== "heading" && node.type !== "tableCell") continue;
-    const parts: TextPart[] = [];
-    for (const child of markdownNodes(node)) {
-      if (child.type === "text") parts.push({ text: child.value, line: child.position?.start.line ?? 1 });
-      if (child.type === "break" || child.type === "inlineCode") parts.push({ text: " ", line: child.position?.start.line ?? 1 });
-    }
-    yield parts;
+    if (node.type === "paragraph" || node.type === "heading" || node.type === "tableCell") yield inlineParts(node);
   }
 }
 

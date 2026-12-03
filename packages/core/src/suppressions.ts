@@ -33,22 +33,29 @@ function ownValue<T>(values: Readonly<Record<string, T>> | undefined, key: strin
   return values && Object.hasOwn(values, key) ? values[key] : undefined;
 }
 
+type Rules = (typeof CountsSchema.Type)[string];
+
+function growth(nativeFile: NativeFile, path: string, rules: Rules, previousRules: Rules | undefined): Finding[] {
+  return Object.entries(rules).flatMap(([rule, { count }]) => {
+    const previous = ownValue(previousRules, rule)?.count ?? 0;
+    if (count <= previous) return [];
+    return [{
+      rule: "suppression-count",
+      path,
+      fix: `Reduce ${JSON.stringify(rule)} in ${nativeFile} from ${count} to at most ${previous}.`,
+    }];
+  });
+}
+
 export function checkSuppressions(snapshot: Snapshot): GateResult {
   const after = readCounts(snapshot, snapshot.entries, "HEAD");
   const before = snapshot.scope.kind === "change" ? readCounts(snapshot, snapshot.scope.before, "the merge base") : undefined;
   if (after.size === 0 && !before?.size) return { kind: "skip", detail: "skipped; no tracked native suppression files" };
+  const renamedFrom = snapshot.scope.kind === "change" ? snapshot.scope.renamedFrom : new Map<string, string>();
   const findings: Finding[] = [];
   for (const [nativeFile, files] of after) {
     for (const [path, rules] of Object.entries(files)) {
-      const previousRules = ownValue(before?.get(nativeFile), path);
-      for (const [rule, { count }] of Object.entries(rules)) {
-        const previous = ownValue(previousRules, rule)?.count ?? 0;
-        if (count > previous) findings.push({
-          rule: "suppression-count",
-          path,
-          fix: `Reduce ${JSON.stringify(rule)} in ${nativeFile} from ${count} to at most ${previous}.`,
-        });
-      }
+      findings.push(...growth(nativeFile, path, rules, ownValue(before?.get(nativeFile), renamedFrom.get(path) ?? path)));
     }
   }
   if (findings.length > 0) return { kind: "finding", findings };
