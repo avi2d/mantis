@@ -36,7 +36,7 @@ function lintSelected(cwd: string, run: Run, name: string) {
 }
 
 async function checkReadability(cwd: string, run: Run) {
-  const source = "export function nested(a, b) { if (a) { if (b) return 1; } return 0; }\n";
+  const source = "export class Runner { run(a, b) { if (a) { if (b) return this.run(b, a); } return 0; } }\n";
   await Bun.write(join(cwd, "selected.js"), source);
   await Bun.write(join(cwd, "outside.js"), source);
   const config = async (max: number) => {
@@ -45,17 +45,17 @@ export default defineConfig({
   overrides: [{ files: ["selected.js"], rules: { "readability/cognitive-complexity": ["error", { max: ${max} }] } }]
 });\n`);
   };
-  await config(2);
-  const finding = await lintSelected(cwd, run, "Oxlint does not miss the nested branch or flag the same branch outside the override");
+  await config(3);
+  const finding = await lintSelected(cwd, run, "Oxlint does not miss the nested branch, drop method recursion, or flag the same code outside the override");
   equal(finding.exit, 1, finding.stderr);
   const report = readDiagnostics(finding.stdout);
   equal(report.length, 1);
   const [diagnostic] = report;
   equal(diagnostic.filename, "selected.js");
   equal(diagnostic.code, "readability(cognitive-complexity)");
-  match(diagnostic.message, /complexity of 3\./u);
+  equal(diagnostic.message, "Function `run` has a cognitive complexity of 4. Maximum allowed is 3.");
 
-  await config(3);
+  await config(4);
   const pass = await lintSelected(cwd, run, "Oxlint uses the changed native limit and accepts a score at that limit");
   equal(pass.exit, 0, pass.stderr);
   deepEqual(readDiagnostics(pass.stdout), []);
@@ -128,6 +128,12 @@ const ruleCases = [
     good: "export const doubled = [1, 2].map((n) => n * 2);\n",
   },
   {
+    file: "typed-reduce.ts",
+    rule: "data-shape/no-reduce-accumulator-copy",
+    bad: 'export const names = ["a"].reduce((items: string[] = [], name) => items.concat(name), [] as string[]);\n',
+    good: 'export const names = ["a"].reduce((items: string[] = [], name) => { items.push(name); return items; }, [] as string[]);\n',
+  },
+  {
     file: "assign.ts",
     rule: "data-shape/no-reduce-accumulator-copy",
     bad: "export const lookup = [1, 2].reduce((items, n) => Object.assign({}, items, { [n]: true }), {});\n",
@@ -136,7 +142,8 @@ const ruleCases = [
   {
     file: "shell.ts",
     rule: "data-shape/no-shell-in-strings",
-    bad: ["export const script = `", "if true; then", "  echo hello", "fi", "`;\n"].join("\n"),
+    bad: ["export const script = `", "#!/bin/sh", "set -eu", "if [ -f build.log ]; then", "  tail -n 5 build.log", "fi",
+      'for file in "$@"; do', '  echo "$file"', "done", "`;\n"].join("\n"),
     good: 'export const script = "example.sh";\n',
   },
   {
@@ -147,15 +154,41 @@ const ruleCases = [
   },
 ] as const;
 
+const quietCases = [
+  {
+    file: "short-shell.ts",
+    rule: "data-shape/no-shell-in-strings",
+    source: ["export const script = `", "if [ -f build.log ]; then", "  tail -n 5 build.log", "fi",
+      'for file in "$@"; do', "done", "`;\n"].join("\n"),
+  },
+  {
+    file: "query.ts",
+    rule: "data-shape/no-shell-in-strings",
+    source: ["export const query = `", "SELECT first_name || ' ' || last_name AS name,", "  street || ', ' || city AS address,",
+      "  city || ' ' || zip AS place,", "  'Dr. ' || last_name AS title,", "  email || '' AS contact", "FROM people`;\n"].join("\n"),
+  },
+  {
+    file: "codegen.ts",
+    rule: "data-shape/no-shell-in-strings",
+    source: 'export const generated = "if (a && b) return x;\\nready = ok || fallback;\\nlabel = `${name}`;\\npath = `${root}/${file}`;\\nvalue = jQuery$(selector)";\n',
+  },
+  {
+    file: "operators.ts",
+    rule: "data-shape/no-shell-in-strings",
+    source: 'export const operators = ["&&", "||", "&&", "||", "&&"];\n',
+  },
+] as const;
+
 async function checkRuleFamilies(cwd: string, run: Run) {
-  const overrides = ruleCases.map(({ file, rule }) => ({ files: [file], rules: { [rule]: "error" } }));
+  const overrides = [...ruleCases, ...quietCases].map(({ file, rule }) => ({ files: [file], rules: { [rule]: "error" } }));
   await Bun.write(join(cwd, "oxlint.config.mjs"), `import { defineConfig } from "@avi2dg/mantis/oxlint";
 export default defineConfig({ overrides: ${JSON.stringify(overrides)} });\n`);
   const args = [join(cwd, "node_modules/.bin/oxlint"), "--config", "oxlint.config.mjs", "--format", "json",
-    ...ruleCases.map(({ file }) => file)];
+    ...[...ruleCases, ...quietCases].map(({ file }) => file)];
 
+  for (const { file, source } of quietCases) await Bun.write(join(cwd, file), source);
   for (const { file, bad } of ruleCases) await Bun.write(join(cwd, file), bad);
-  const rejected = await runVisible(run, cwd, "Oxlint reports every selected rule instead of silently skipping a rule family or tests/", args);
+  const rejected = await runVisible(run, cwd, "Oxlint reports every selected rule instead of silently skipping a rule family or tests/, and leaves SQL, generated code, and short shell alone", args);
   equal(rejected.exit, 1, rejected.stderr);
   deepEqual(
     readDiagnostics(rejected.stdout).map(({ filename, code }) => `${filename}:${code}`).sort(),

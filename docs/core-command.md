@@ -168,7 +168,7 @@ export default defineConfig({
 | `data-shape/readonly-collection-param` | A mutable array, map, or set parameter is used without mutation. |
 | `data-shape/schema-twin` | A TypeScript object type repeats independently declared fields of an Effect Schema. |
 | `data-shape/no-reduce-accumulator-copy` | An array or object reducer copies its accumulator on each step. |
-| `data-shape/no-shell-in-strings` | A string contains multiple lines of shell code. |
+| `data-shape/no-shell-in-strings` | A string or a list of strings holds 5 or more lines that read as shell code. |
 | `bun-test/require-assertion` | A selected Bun test has no `expect` matcher in its callback or a local helper. |
 
 The plugins inspect syntax.

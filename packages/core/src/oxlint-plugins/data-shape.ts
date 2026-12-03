@@ -10,13 +10,20 @@ const collectionMutators = new Set(["set", "add", "delete", "clear"]);
 type GlobalCheck = Pick<SourceCode, "isGlobalReference">;
 type Accumulator = { name: string; array: boolean };
 
+function unwrap(node: Node): Node {
+  return node.type === "TSAsExpression" || node.type === "TSSatisfiesExpression" ||
+    node.type === "TSNonNullExpression" || node.type === "TSTypeAssertion" ? unwrap(node.expression) : node;
+}
+
 function readsAccumulator(node: Node, name: string) {
-  return node.type === "Identifier" && node.name === name;
+  const value = unwrap(node);
+  return value.type === "Identifier" && value.name === name;
 }
 
 function callsCopy(source: GlobalCheck, node: ESTree.CallExpression, accumulator: Accumulator) {
   if (node.callee.type !== "MemberExpression") return false;
-  const { object, property, computed } = node.callee;
+  const { property, computed } = node.callee;
+  const object = unwrap(node.callee.object);
   const method = propertyName(property, computed);
   if (method === undefined || object.type !== "Identifier") return false;
   if (accumulator.array && object.name === accumulator.name && copyMethods.has(method)) return true;
@@ -28,7 +35,8 @@ function callsCopy(source: GlobalCheck, node: ESTree.CallExpression, accumulator
     source.isGlobalReference(object) && readsAccumulator(target, accumulator.name);
 }
 
-function copiesAccumulator(source: GlobalCheck, node: ESTree.Expression, accumulator: Accumulator): boolean {
+function copiesAccumulator(source: GlobalCheck, expression: Node, accumulator: Accumulator): boolean {
+  const node = unwrap(expression);
   if (node.type === "ConditionalExpression") {
     return copiesAccumulator(source, node.consequent, accumulator) || copiesAccumulator(source, node.alternate, accumulator);
   }
@@ -43,11 +51,15 @@ function copyingReducer(node: ESTree.CallExpression) {
   if (node.callee.type !== "MemberExpression") return undefined;
   const method = propertyName(node.callee.property, node.callee.computed);
   if (method === undefined || !reduceMethods.has(method)) return undefined;
-  const callback = node.arguments.at(0);
-  const seed = node.arguments.at(1);
-  if ((callback?.type !== "ArrowFunctionExpression" && callback?.type !== "FunctionExpression") ||
-    (seed?.type !== "ArrayExpression" && seed?.type !== "ObjectExpression")) return undefined;
-  const accumulator = callback.params.at(0);
+  const first = node.arguments.at(0);
+  const second = node.arguments.at(1);
+  if (first === undefined || second === undefined) return undefined;
+  const callback = unwrap(first);
+  const seed = unwrap(second);
+  if ((callback.type !== "ArrowFunctionExpression" && callback.type !== "FunctionExpression") ||
+    (seed.type !== "ArrayExpression" && seed.type !== "ObjectExpression")) return undefined;
+  const param = callback.params.at(0);
+  const accumulator = param?.type === "AssignmentPattern" ? param.left : param;
   if (accumulator?.type !== "Identifier") return undefined;
   return { callback, accumulator: { name: accumulator.name, array: seed.type === "ArrayExpression" } };
 }
@@ -81,8 +93,9 @@ const noReduceAccumulatorCopy: CreateRule = {
   },
 };
 
-const shellLine = /^(?:#!.*\b(?:sh|bash|zsh)\b|(?:if|elif|while|until)\s+[^\s(]|(?:then|fi|do|done|esac)(?:\s|$)|(?:trap|exec)\s|case\s.+\sin$)|;\s*(?:then|do)$|;;|\$\([^"'\x60]|"\$@"|\$\{[A-Za-z_]\w*[:#%/}]|&&|\|\|/u;
-const jsLine = /\b(?:const|let|var|function|await|import|export|typeof|new)\s|=>|===|!==|\bconsole\.|[{(]$|^[)}]/u;
+const leastShellLines = 5;
+const shellLine = /^(?:#!\/(?:usr\/)?bin\/(?:env\s+)?(?:ba|da|z)?sh\b|(?:if|elif|while|until)\s+(?![\s(])|(?:then|fi|do|done|esac)\s*(?:;|$)|(?:trap|exec)\s|case\s.+\sin$)|;\s*(?:then|do)$|;;|(?<![\w$])\$\((?!["'\x60])|"\$@"|\$\{[A-Za-z_]\w*[:#%/}]/u;
+const jsLine = /\b(?:const|let|var|function|await|import|export|typeof|new)\s|=>|===|!==|\bconsole\.|[{(]$|^[)}]|(?<!;);$/u;
 
 function stringParts(node: Node | null): string[] {
   if (node === null) return [];
@@ -99,7 +112,7 @@ const noShellInStrings: CreateRule = {
       const parent = node.parent;
       if (parent?.type === "ArrayExpression" || (parent?.type === "BinaryExpression" && parent.operator === "+")) return;
       const lines = stringParts(node).flatMap((part) => part.split("\n")).map((line) => line.trim());
-      if (lines.filter((line) => shellLine.test(line) && !jsLine.test(line)).length >= 2) {
+      if (lines.filter((line) => shellLine.test(line) && !jsLine.test(line)).length >= leastShellLines) {
         context.report({ node, message: "Move this shell program to a .sh file so a shell linter can check it." });
       }
     };

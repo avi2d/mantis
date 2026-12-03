@@ -1,15 +1,42 @@
 import type { CreateRule, ESTree, Plugin } from "@oxlint/plugins";
+import { propertyName } from "./ast";
 
 type Node = ESTree.Node;
 
 type FunctionNode = ESTree.Function | ESTree.ArrowFunctionExpression | ESTree.StaticBlock;
 
-function functionName(node: FunctionNode): string | undefined {
-  if (node.type === "StaticBlock") return undefined;
-  if ("id" in node && node.id !== null) return node.id.name;
+type SelfName = { kind: "identifier" | "member"; name: string };
+type SelfNames = { own: string | undefined; bound: SelfName | undefined };
+
+function memberName(key: Node, computed: boolean): SelfName | undefined {
+  const name = propertyName(key, computed);
+  return name === undefined ? undefined : { kind: "member", name };
+}
+
+function boundName(node: ESTree.Function | ESTree.ArrowFunctionExpression): SelfName | undefined {
   const parent = node.parent;
-  if (parent.type === "VariableDeclarator" && parent.id.type === "Identifier") return parent.id.name;
+  if (parent.type === "VariableDeclarator" && parent.init === node && parent.id.type === "Identifier") {
+    return { kind: "identifier", name: parent.id.name };
+  }
+  if ((parent.type === "Property" || parent.type === "MethodDefinition" || parent.type === "PropertyDefinition" ||
+    parent.type === "AccessorProperty") && parent.value === node) return memberName(parent.key, parent.computed);
+  if (parent.type !== "AssignmentExpression" || parent.right !== node) return undefined;
+  if (parent.left.type === "Identifier") return { kind: "identifier", name: parent.left.name };
+  if (parent.left.type === "MemberExpression" && parent.left.object.type === "ThisExpression") {
+    return memberName(parent.left.property, parent.left.computed);
+  }
   return undefined;
+}
+
+function selfNames(node: FunctionNode): SelfNames {
+  if (node.type === "StaticBlock") return { own: undefined, bound: undefined };
+  return { own: node.type !== "ArrowFunctionExpression" && node.id !== null ? node.id.name : undefined, bound: boundName(node) };
+}
+
+function callsSelf(callee: Node, { own, bound }: SelfNames) {
+  if (callee.type === "Identifier") return callee.name === own || (bound?.kind === "identifier" && callee.name === bound.name);
+  return bound?.kind === "member" && callee.type === "MemberExpression" && callee.object.type === "ThisExpression" &&
+    propertyName(callee.property, callee.computed) === bound.name;
 }
 
 function nestedUnder(parent: Node, child: Node): boolean {
@@ -47,14 +74,14 @@ const cognitiveComplexity: CreateRule = {
   },
   create(context) {
     const limit = complexityLimit(context.options[0]);
-    const frames: Array<{ root: FunctionNode; name: string | undefined; score: number; recursive: boolean }> = [];
-    const start = (root: FunctionNode) => { frames.push({ root, name: functionName(root), score: 0, recursive: false }); };
+    const frames: Array<{ root: FunctionNode; names: SelfNames; score: number; recursive: boolean }> = [];
+    const start = (root: FunctionNode) => { frames.push({ root, names: selfNames(root), score: 0, recursive: false }); };
     const end = () => {
       const frame = frames.pop();
       if (frame === undefined) return;
       const score = frame.score + Number(frame.recursive);
       if (score <= limit) return;
-      const subject = frame.root.type === "StaticBlock" ? "Static block" : `Function \`${frame.name ?? "anonymous"}\``;
+      const subject = frame.root.type === "StaticBlock" ? "Static block" : `Function \`${frame.names.own ?? frame.names.bound?.name ?? "anonymous"}\``;
       context.report({ node: frame.root, message: `${subject} has a cognitive complexity of ${score}. Maximum allowed is ${limit}.` });
     };
     const branch = (node: Node) => {
@@ -67,7 +94,7 @@ const cognitiveComplexity: CreateRule = {
     };
     const markRecursion = ({ callee }: ESTree.CallExpression | ESTree.NewExpression) => {
       const frame = frames.at(-1);
-      if (frame !== undefined && callee.type === "Identifier" && callee.name === frame.name) frame.recursive = true;
+      if (frame !== undefined && callsSelf(callee, frame.names)) frame.recursive = true;
     };
 
     return {
