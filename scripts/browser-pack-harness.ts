@@ -36,10 +36,12 @@ process.on("SIGTERM", () => interrupt(143));
 
 export type RunResult = { readonly exit: number; readonly stdout: string; readonly stderr: string; readonly elapsed: number };
 
-export async function run(args: readonly string[], cwd: string): Promise<RunResult> {
+export async function run(
+  args: readonly string[], cwd: string, envOverrides: Readonly<Record<string, string | undefined>> = {},
+): Promise<RunResult> {
   stop.signal.throwIfAborted();
   const started = performance.now();
-  const child = Bun.spawn([...args], { cwd, env, signal: stop.signal, stdout: "pipe", stderr: "pipe" });
+  const child = Bun.spawn([...args], { cwd, env: { ...env, ...envOverrides }, signal: stop.signal, stdout: "pipe", stderr: "pipe" });
   const [exit, stdout, stderr] = await Promise.all([
     child.exited,
     new Response(child.stdout).text(),
@@ -56,8 +58,9 @@ export async function command(args: readonly string[], cwd: string): Promise<str
 
 export async function browserCase(
   name: string, args: readonly string[], exit: 0 | 1 | 2, stream: "stdout" | "stderr", expected: string | readonly string[],
+  envOverrides: Readonly<Record<string, string | undefined>> = {},
 ): Promise<RunResult> {
-  const result = await run([bin, "check", ...args], project);
+  const result = await run([bin, "check", ...args], project, envOverrides);
   equal(result.exit, exit, `${name}\n${result.stdout}\n${result.stderr}`);
   const report = result[stream];
   ok(report.startsWith("mantis-browser:"), `${name}: missing command prefix\n${report}`);
