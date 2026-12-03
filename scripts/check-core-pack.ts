@@ -9,6 +9,7 @@ import {
 import { adrIndexFixture } from "./core-adr-fixtures";
 import { copyFixture, cssSizeFixture } from "./core-budget-fixtures";
 import { docsFixture, templatesFixture } from "./core-docs-fixtures";
+import { oxlintFixture } from "./core-oxlint-fixtures";
 import { standardsFixture } from "./core-standards-fixtures";
 import { suppressionsFixture } from "./core-suppressions-fixtures";
 import { packWorkspacePackage } from "./pack-workspace";
@@ -212,6 +213,7 @@ try {
     await fixture(await fixtureRepo());
   }
   await checkTruncatedGitOutput();
+  await oxlintFixture(scratch, archive, run);
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }
