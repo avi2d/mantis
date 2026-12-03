@@ -1,7 +1,8 @@
 name: pr-text
 
 on:
-  pull_request:
+  # pull_request withholds secrets from forks, so this job must never check out pull request code.
+  pull_request_target:
     types: [opened, edited, synchronize, reopened]
   issue_comment:
     types: [created, edited, deleted]
