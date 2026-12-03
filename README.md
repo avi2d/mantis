@@ -40,6 +40,8 @@ The contrast check is on by default.
 Set `"contrast": false` to turn it off or use `contrast.exclude` to omit elements by CSS selector in `mantis.browser.json`.
 The motion check is on by default.
 Set `"motion": false` to turn it off or use `motion.exclude` to omit elements by CSS selector in `mantis.browser.json`.
+The asset check runs only when `"assets": true` is set in `mantis.browser.json`.
+It fails a route whose initial load has a failed request or an HTTP 400 or higher response.
 The weight check runs only when `weight` sets a budget.
 Set `weight.total` or a budget for one type such as `weight.image` in bytes in `mantis.browser.json`.
 The shift check runs only when `shift` sets a maximum score.
