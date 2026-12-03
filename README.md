@@ -41,6 +41,7 @@ Run the checks from the workspace root:
 To run the comments and docs gates together, commit `mantis.core.json` with `{"lint":{"profile":"standards"}}` and run `mantis lint`.
 To run a different set of gates, list their names in `lint.gates`.
 See the [Core command reference](docs/core-command.md) for scope, rules, and exits.
+To select Mantis rules in your own Oxlint config, use the [optional Oxlint preset](docs/core-command.md#native-oxlint-preset).
 
 ## Check a built site with Browser
 

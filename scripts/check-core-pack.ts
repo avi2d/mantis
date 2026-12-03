@@ -54,7 +54,9 @@ async function inspectArchive() {
   const paths = (await command(["tar", "-tzf", archive], scratch)).split("\n").sort();
   const chunks = /^package\/dist\/(?:command|config|comments|docs|adr-index|copy|css-size|suppressions)-[a-z0-9]+\.js$/;
   const fixed = ["package/package.json", "package/dist/command.js", "package/dist/config.schema.json",
-    "package/dist/THIRD-PARTY-NOTICES.txt", ...templateNames.map((name) => `package/dist/templates/${name}.md`)].sort();
+    "package/dist/THIRD-PARTY-NOTICES.txt", "package/dist/oxlint.js", "package/dist/oxlint.d.ts",
+    ...["bun-test", "data-shape", "effect-channel", "readability"].map((name) => `package/dist/oxlint-plugins/${name}.js`),
+    ...templateNames.map((name) => `package/dist/templates/${name}.md`)].sort();
   deepEqual(paths.filter((path) => !chunks.test(path)), fixed, "archive exposes only the bin, schema, templates, notices, and JS chunks");
   const lazy = paths.filter((path) => /^package\/dist\/(?:config|comments|docs|adr-index|copy|css-size|suppressions)-/.test(path));
   equal(lazy.length, 7, "the config decoder and each gate ship as lazy chunks");
@@ -209,6 +211,8 @@ try {
   const lazyChunks = await inspectArchive();
   await install();
   await checkPublicImports(lazyChunks);
+  await rm(join(installed, "dist/oxlint.js"));
+  await rm(join(installed, "dist/oxlint-plugins"), { recursive: true });
   for (const fixture of [standardsFixture, templatesFixture, suppressionsFixture, cssSizeFixture, copyFixture, adrIndexFixture, docsFixture, recordPointersFixture, batchFixture, commentsFixture, snapshotFixture, changesFixture, configFixture, historyFixture]) {
     await fixture(await fixtureRepo());
   }

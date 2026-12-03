@@ -1,12 +1,13 @@
 import { deepEqual, equal, match } from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { Schema } from "effect";
 import type { CaseResult } from "./core-pack-fixtures";
 
 const diagnostics = Schema.decodeUnknownSync(Schema.Struct({
-  diagnostics: Schema.Array(Schema.Struct({ code: Schema.String, filename: Schema.String })),
+  diagnostics: Schema.Array(Schema.Struct({ code: Schema.String, filename: Schema.String, message: Schema.String })),
 }));
+const readDiagnostics = (stdout: string) => diagnostics(JSON.parse(stdout)).diagnostics;
 
 type Run = (args: readonly string[], cwd: string) => Promise<CaseResult>;
 
@@ -16,11 +17,10 @@ async function runVisible(run: Run, cwd: string, name: string, args: readonly st
   return result;
 }
 
-export async function oxlintFixture(scratch: string, archive: string, run: Run) {
-  const cwd = join(scratch, "oxlint-consumer");
+async function installOxlint(cwd: string, archive: string, cache: string, run: Run) {
   await mkdir(cwd);
   await Bun.write(join(cwd, "package.json"), '{"private":true,"type":"module"}\n');
-  const install = await run(["npm", "install", "--no-audit", "--no-fund", "--cache", join(scratch, "peer-npm"),
+  const install = await run(["npm", "install", "--no-audit", "--no-fund", "--cache", cache,
     archive, "oxlint@1.95.0"], cwd);
   equal(install.exit, 0, install.stderr);
   const pkg = await run(["npm", "pkg", "get", "dependencies"], cwd);
@@ -28,7 +28,14 @@ export async function oxlintFixture(scratch: string, archive: string, run: Run) 
   const deps: unknown = JSON.parse(pkg.stdout);
   deepEqual(Object.keys(Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.String))(deps)).sort(),
     ["@avi2dg/mantis", "oxlint"]);
+}
 
+function lintSelected(cwd: string, run: Run, name: string) {
+  return runVisible(run, cwd, name,
+    [join(cwd, "node_modules/.bin/oxlint"), "--config", "oxlint.config.mjs", "--format", "json", "selected.js", "outside.js"]);
+}
+
+async function checkReadability(cwd: string, run: Run) {
   const source = "export function nested(a, b) { if (a) { if (b) return 1; } return 0; }\n";
   await Bun.write(join(cwd, "selected.js"), source);
   await Bun.write(join(cwd, "outside.js"), source);
@@ -38,21 +45,125 @@ export default defineConfig({
   overrides: [{ files: ["selected.js"], rules: { "readability/cognitive-complexity": ["error", { max: ${max} }] } }]
 });\n`);
   };
-  const lint = (name: string) => runVisible(run, cwd, name,
-    [join(cwd, "node_modules/.bin/oxlint"), "--config", "oxlint.config.mjs", "--format", "json", "selected.js", "outside.js"]);
-
   await config(2);
-  const finding = await lint("Oxlint does not miss the nested branch or flag the same branch outside the override");
+  const finding = await lintSelected(cwd, run, "Oxlint does not miss the nested branch or flag the same branch outside the override");
   equal(finding.exit, 1, finding.stderr);
-  const report: unknown = JSON.parse(finding.stdout);
-  const [diagnostic, ...others] = diagnostics(report).diagnostics;
-  equal(others.length, 0);
-  equal(diagnostic?.filename, "selected.js");
-  match(diagnostic?.code ?? "", /readability.*cognitive-complexity/);
+  const report = readDiagnostics(finding.stdout);
+  equal(report.length, 1);
+  const [diagnostic] = report;
+  equal(diagnostic.filename, "selected.js");
+  equal(diagnostic.code, "readability(cognitive-complexity)");
+  match(diagnostic.message, /complexity of 3\./u);
 
   await config(3);
-  const pass = await lint("Oxlint uses the changed native limit and accepts a score at that limit");
+  const pass = await lintSelected(cwd, run, "Oxlint uses the changed native limit and accepts a score at that limit");
   equal(pass.exit, 0, pass.stderr);
-  const clean: unknown = JSON.parse(pass.stdout);
-  deepEqual(diagnostics(clean).diagnostics, []);
+  deepEqual(readDiagnostics(pass.stdout), []);
+}
+
+async function checkPluginLoading(cwd: string, run: Run) {
+  const plugin = join(cwd, "node_modules/@avi2dg/mantis/dist/oxlint-plugins/readability.js");
+  await rename(plugin, `${plugin}.held`);
+  const missing = await lintSelected(cwd, run, "Oxlint refuses instead of loading readability from outside the installed package");
+  equal(missing.exit, 1);
+  match(missing.stdout + missing.stderr, /readability\.js/u);
+
+  await Bun.write(join(cwd, "oxlint.config.mjs"), `import { defineConfig } from "@avi2dg/mantis/oxlint";
+export default defineConfig({});\n`);
+  const unselected = await lintSelected(cwd, run, "Oxlint does not load the missing readability plugin without a selected rule");
+  equal(unselected.exit, 0, unselected.stderr);
+  deepEqual(readDiagnostics(unselected.stdout), []);
+  await rename(`${plugin}.held`, plugin);
+}
+
+export async function oxlintFixture(scratch: string, archive: string, run: Run): Promise<void> {
+  const cwd = join(scratch, "oxlint-consumer");
+  await installOxlint(cwd, archive, join(scratch, "peer-npm"), run);
+  await checkReadability(cwd, run);
+  await checkPluginLoading(cwd, run);
+  await checkRuleFamilies(cwd, run);
+}
+
+const ruleCases = [
+  {
+    file: "component.astro",
+    rule: "readability/thin-astro",
+    bad: "---\nconst title = String(Astro.props.title);\n---\n<h1>{title}</h1>\n",
+    good: "---\nconst { title } = Astro.props;\n---\n<h1>{title}</h1>\n",
+  },
+  {
+    file: "throw.ts",
+    rule: "effect-channel/no-throw",
+    bad: 'export function run() { throw new Error("not found"); }\n',
+    good: 'import { Effect } from "effect";\nexport function run() { return Effect.fail("not found"); }\n',
+  },
+  {
+    file: "catch.ts",
+    rule: "effect-channel/no-try-catch",
+    bad: "export function decode(input: string) { try { return JSON.parse(input); } catch { return null; } }\n",
+    good: 'import { Effect } from "effect";\nexport function decode(input: string) { return Effect.try(() => JSON.parse(input)); }\n',
+  },
+  {
+    file: "escape.ts",
+    rule: "effect-channel/no-error-channel-escape",
+    bad: 'import { Effect as Fx } from "effect";\nconst { ignore: discard } = Fx;\nexport const result = discard(Fx.fail("not found"));\n',
+    good: 'import { Effect as Fx } from "effect";\nexport const result = Fx.result(Fx.fail("not found"));\n',
+  },
+  {
+    file: "tests/array.ts",
+    rule: "data-shape/readonly-collection-param",
+    bad: "export function count(items: string[]) { return items.length; }\n",
+    good: "export function count(items: readonly string[]) { return items.length; }\n",
+  },
+  {
+    file: "twin.ts",
+    rule: "data-shape/schema-twin",
+    bad: 'import { Schema } from "effect";\nexport const Item = Schema.Struct({ name: Schema.String, count: Schema.Number });\nexport type Item = { name: string; count: number };\n',
+    good: 'import { Schema } from "effect";\nexport const Item = Schema.Struct({ name: Schema.String, count: Schema.Number });\nexport type Item = typeof Item.Type;\n',
+  },
+  {
+    file: "reduce.ts",
+    rule: "data-shape/no-reduce-accumulator-copy",
+    bad: "export const doubled = [1, 2].reduce((items, n) => [...items, n * 2], []);\n",
+    good: "export const doubled = [1, 2].map((n) => n * 2);\n",
+  },
+  {
+    file: "assign.ts",
+    rule: "data-shape/no-reduce-accumulator-copy",
+    bad: "export const lookup = [1, 2].reduce((items, n) => Object.assign({}, items, { [n]: true }), {});\n",
+    good: "export const lookup = [1, 2].reduce((items, n) => Object.assign(items, { [n]: true }), {});\n",
+  },
+  {
+    file: "shell.ts",
+    rule: "data-shape/no-shell-in-strings",
+    bad: ["export const script = `", "if true; then", "  echo hello", "fi", "`;\n"].join("\n"),
+    good: 'export const script = "example.sh";\n',
+  },
+  {
+    file: "math.test.ts",
+    rule: "bun-test/require-assertion",
+    bad: 'import { test } from "bun:test";\ntest("addition", () => { Math.abs(-1); });\n',
+    good: 'import { test, expect } from "bun:test";\nconst check = () => expect(Math.abs(-1)).toBe(1);\ntest("absolute value", check);\n',
+  },
+] as const;
+
+async function checkRuleFamilies(cwd: string, run: Run) {
+  const overrides = ruleCases.map(({ file, rule }) => ({ files: [file], rules: { [rule]: "error" } }));
+  await Bun.write(join(cwd, "oxlint.config.mjs"), `import { defineConfig } from "@avi2dg/mantis/oxlint";
+export default defineConfig({ overrides: ${JSON.stringify(overrides)} });\n`);
+  const args = [join(cwd, "node_modules/.bin/oxlint"), "--config", "oxlint.config.mjs", "--format", "json",
+    ...ruleCases.map(({ file }) => file)];
+
+  for (const { file, bad } of ruleCases) await Bun.write(join(cwd, file), bad);
+  const rejected = await runVisible(run, cwd, "Oxlint reports every selected rule instead of silently skipping a rule family or tests/", args);
+  equal(rejected.exit, 1, rejected.stderr);
+  deepEqual(
+    readDiagnostics(rejected.stdout).map(({ filename, code }) => `${filename}:${code}`).sort(),
+    ruleCases.map(({ file, rule }) => `${file}:${rule.replace("/", "(")})`).sort(),
+  );
+
+  for (const { file, good } of ruleCases) await Bun.write(join(cwd, file), good);
+  const passed = await runVisible(run, cwd, "Oxlint accepts imports, typed errors, readonly collections, derived types, and asserted tests", args);
+  equal(passed.exit, 0, passed.stderr);
+  deepEqual(readDiagnostics(passed.stdout), []);
 }

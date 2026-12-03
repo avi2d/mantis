@@ -129,9 +129,56 @@ The package exports the editor schema at `@avi2dg/mantis/config.schema.json`.
 | 1 | stdout | Findings with a rule, path, and fix. The output includes a line when the gate knows one. |
 | 2 | stderr | A refusal with the reason the command could not finish. Lint still writes any findings to stdout. |
 
+## Native Oxlint preset
+
+The optional `@avi2dg/mantis/oxlint` export builds an Oxlint config.
+Install Oxlint 1.95 in your repository to use the preset.
+Run Oxlint with your own file arguments, ignores, and built-in rules.
+The `mantis` command does not run Oxlint.
+
+Put each Mantis rule in an Oxlint override with explicit `files`.
+Use `excludeFiles` to narrow an override.
+To enable a rule, set its severity in the override's `rules`.
+No Mantis rule is on by default.
+
+```js
+import { defineConfig } from "@avi2dg/mantis/oxlint";
+
+export default defineConfig({
+  ignorePatterns: ["dist/**"],
+  overrides: [
+    {
+      files: ["src/**/*.ts"],
+      rules: { "readability/cognitive-complexity": ["error", { max: 12 }] },
+    },
+    {
+      files: ["tests/**/*.test.ts"],
+      rules: { "bun-test/require-assertion": "error" },
+    },
+  ],
+});
+```
+
+| Rules | What they check |
+| --- | --- |
+| `readability/cognitive-complexity` | A function or static block exceeds the positive integer `max` you supply. |
+| `readability/thin-astro` | An Astro frontmatter or script block contains logic beyond imports, types, and prop reads. |
+| `effect-channel/no-throw`, `effect-channel/no-try-catch` | Code throws or catches an exception outside the Effect error channel. |
+| `effect-channel/no-error-channel-escape` | Selected Effect combinators discard errors or recover from defects and interruptions. |
+| `data-shape/readonly-collection-param` | A mutable array, map, or set parameter is used without mutation. |
+| `data-shape/schema-twin` | A TypeScript object type repeats independently declared fields of an Effect Schema. |
+| `data-shape/no-reduce-accumulator-copy` | An array or object reducer copies its accumulator on each step. |
+| `data-shape/no-shell-in-strings` | A string contains multiple lines of shell code. |
+| `bun-test/require-assertion` | A selected Bun test has no `expect` matcher in its callback or a local helper. |
+
+The plugins inspect syntax.
+You do not need to install Effect, Astro, or a test runner to use them.
+
 ## Package check
 
 `bun run check:core-pack` installs the archive in a scratch directory and reports its files, installed npm graph, and config decoder size.
+The check runs the installed `mantis` bin without any preset files or optional peers.
+A separate npm consumer runs the installed Oxlint with the packed preset.
 The Linux job runs on pull requests, including docs-only changes.
 The macOS job runs on `main`, not on pull requests.
 The CI `checks` job requires both pack jobs when they run.
