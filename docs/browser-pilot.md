@@ -422,4 +422,4 @@ The CI `checks` job accepts the macOS job's skip on pull requests and requires i
 
 The Checks record is evidence, not a required interface or a parity gate.
 Browser defines its own commands, config, reports, and CI entry points.
-The pilot does not add Checks shims or aliases, and does not authorize publishing.
+The pilot does not add Checks shims or aliases.
