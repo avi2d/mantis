@@ -152,7 +152,7 @@ async function checkKeyboard() {
   }
 
   const plan = { site: "site", routes };
-  await Bun.write(config, JSON.stringify({ ...plan, keyboard: { exclude: ["#unreachable", "#nested-unreachable", "#no-ring", "#trap"] } }));
+  await Bun.write(config, JSON.stringify({ ...plan, keyboard: { exclude: ["#unreachable", "#nested-unreachable", "#no-ring", "#trap", "#panel-unreached"] } }));
   await browserCase("selectors suppress matching findings across routes without excluding routes", [], 0, "stdout",
     `checked routes: ${routes.map(({ path }) => JSON.stringify(path)).join(", ")}`);
 

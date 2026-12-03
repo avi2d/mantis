@@ -74,6 +74,36 @@ export const keyboardFixtures = [
     expected: { exit: 1, rule: "keyboard-no-focus-indicator", element: "#no-ring" },
   },
   {
+    path: "/keyboard-shadow-host",
+    name: "a shadow host with tabindex counts as reached when Tab enters its content",
+    body: `<keyboard-host id="shadow-host" tabindex="0"></keyboard-host>
+      <script>customElements.define("keyboard-host", class extends HTMLElement {
+        constructor() {
+          super();
+          this.attachShadow({ mode: "open" }).innerHTML = "<button>Shadow stop</button>";
+        }
+      });</script>`,
+    expected: { exit: 0 },
+  },
+  {
+    path: "/keyboard-frame-content",
+    name: "an iframe with tabindex counts as reached when Tab enters its document",
+    body: `<iframe id="frame-host" tabindex="0" title="Nested frame" srcdoc='<!doctype html><html lang="en"><title>Nested frame</title><main aria-label="Nested frame"><h1>Nested frame</h1><button>Frame stop</button></main></html>'></iframe>`,
+    expected: { exit: 0 },
+  },
+  {
+    path: "/keyboard-shadow-unreached",
+    name: "a shadow button Tab never reaches is reported with its host",
+    body: `<keyboard-panel id="panel-host"></keyboard-panel>
+      <script>customElements.define("keyboard-panel", class extends HTMLElement {
+        constructor() {
+          super();
+          this.attachShadow({ mode: "open" }).innerHTML = '<button id="panel-unreached" tabindex="-1">Unreached</button>';
+        }
+      });</script>`,
+    expected: { exit: 1, rule: "keyboard-unreachable", element: "#panel-host >> #panel-unreached" },
+  },
+  {
     path: "/keyboard-native-segments",
     name: "native date and time segments do not trap focus or hide later controls",
     body: Array.from({ length: 4 }, () => ["date", "time", "datetime-local", "month", "week"]

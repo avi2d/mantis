@@ -58,76 +58,195 @@ function buildFocusMarks() {
   return focusMarks;
 }
 
-function startKeyboardScan({ selectors, focusMarks }: {
+function buildDomLib() {
+  function collectRoots(): (Document | ShadowRoot)[] {
+    const roots: (Document | ShadowRoot)[] = [document];
+    for (let index = 0; index < roots.length; index += 1) {
+      for (const element of Array.from(roots[index].querySelectorAll("*"))) {
+        if (element.shadowRoot !== null) roots.push(element.shadowRoot);
+        const view = element.ownerDocument.defaultView ?? window;
+        if (element instanceof view.HTMLIFrameElement && element.contentDocument !== null) roots.push(element.contentDocument);
+      }
+    }
+    return roots;
+  }
+
+  function frameHost(roots: readonly (Document | ShadowRoot)[], documentNode: Document): Element | null {
+    for (const root of roots) {
+      for (const frame of Array.from(root.querySelectorAll("iframe"))) {
+        if (frame.contentDocument === documentNode) return frame;
+      }
+    }
+    return null;
+  }
+
+  function outerHost(roots: readonly (Document | ShadowRoot)[], element: Element): Element | null {
+    const root = element.getRootNode();
+    const view = element.ownerDocument.defaultView ?? window;
+    if (root instanceof view.ShadowRoot) return root.host;
+    return root instanceof view.Document ? frameHost(roots, root) : null;
+  }
+
+  function hostChain(roots: readonly (Document | ShadowRoot)[], element: Element): Element[] {
+    const chain: Element[] = [];
+    let host = outerHost(roots, element);
+    while (host !== null && !chain.includes(host)) {
+      chain.push(host);
+      host = outerHost(roots, host);
+    }
+    return chain;
+  }
+
+  function isExcluded(roots: readonly (Document | ShadowRoot)[], excluded: ReadonlySet<Element>, element: Element) {
+    return excluded.has(element) || hostChain(roots, element).some((host) => excluded.has(host));
+  }
+
+  function localPath(element: Element): string {
+    if (element.id !== "") return `#${CSS.escape(element.id)}`;
+    const parent = element.parentElement;
+    if (parent === null) return element.localName;
+    const siblings = Array.from(parent.children).filter((child) => child.localName === element.localName);
+    return `${localPath(parent)} > ${element.localName}:nth-of-type(${siblings.indexOf(element) + 1})`;
+  }
+
+  function describe(roots: readonly (Document | ShadowRoot)[], element: Element): string {
+    const host = outerHost(roots, element);
+    return host === null ? localPath(element) : `${describe(roots, host)} >> ${localPath(element)}`;
+  }
+
+  function isFocusable(roots: readonly (Document | ShadowRoot)[], excluded: ReadonlySet<Element>, element: Element) {
+    return !element.matches(":disabled, input[type=hidden]")
+      && element.closest("[inert]") === null
+      && hostChain(roots, element).every((host) => host.closest("[inert]") === null)
+      && !isExcluded(roots, excluded, element)
+      && element.checkVisibility({ visibilityProperty: true });
+  }
+
+  function compositeWidget(roots: readonly (Document | ShadowRoot)[], element: Element) {
+    let node: Element | null = element;
+    while (node !== null) {
+      const widget = node.closest('[role~="tablist"], [role~="toolbar"], [role~="menu"], [role~="menubar"], [role~="listbox"], [role~="radiogroup"], [role~="grid"], [role~="tree"], [role~="treegrid"]');
+      if (widget !== null) return widget;
+      node = outerHost(roots, node);
+    }
+    return null;
+  }
+
+  return { collectRoots, compositeWidget, describe, isExcluded, isFocusable };
+}
+
+function buildStopLib() {
+  function isReachable(element: Element) {
+    const view = element.ownerDocument.defaultView ?? window;
+    return element.matches("a[href], button, input, select, textarea, details > summary:first-of-type")
+      || ((element instanceof view.HTMLElement || element instanceof view.SVGElement) && element.tabIndex >= 0);
+  }
+
+  function childStop(current: Element): Element | null {
+    try {
+      const shadow = current.shadowRoot?.activeElement ?? null;
+      if (shadow !== null) return shadow;
+    } catch {
+      return null;
+    }
+    const view = current.ownerDocument.defaultView ?? window;
+    if (!(current instanceof view.HTMLIFrameElement)) return null;
+    const documentNode = current.contentDocument;
+    const entered = documentNode?.activeElement ?? null;
+    const resting = entered === documentNode?.body || entered === documentNode?.documentElement;
+    return documentNode !== null && entered !== null && (!resting || entered.matches(":focus")) ? entered : null;
+  }
+
+  function deepChain(): Element[] {
+    const top = document.activeElement;
+    if (top === null || ((top === document.body || top === document.documentElement) && !top.matches(":focus"))) return [];
+    const chain = [top];
+    let current = top;
+    let inner = childStop(current);
+    while (inner !== null) {
+      chain.push(inner);
+      current = inner;
+      inner = childStop(current);
+    }
+    return chain;
+  }
+
+  function radioGroup(element: Element) {
+    const view = element.ownerDocument.defaultView ?? window;
+    if (!(element instanceof view.HTMLInputElement) || element.type !== "radio" || element.name === "") return undefined;
+    const forms = Array.from(element.ownerDocument.forms);
+    return JSON.stringify([element.name, element.form === null ? -1 : forms.indexOf(element.form)]);
+  }
+
+  return { deepChain, isReachable, radioGroup };
+}
+
+function startKeyboardScan({ selectors, focusMarks, dom, stops }: {
   selectors: readonly string[];
   focusMarks: ReturnType<typeof buildFocusMarks>;
+  dom: ReturnType<typeof buildDomLib>;
+  stops: ReturnType<typeof buildStopLib>;
 }) {
   const maxStationaryTabs = 10;
+  const roots = dom.collectRoots();
   const excluded = new Set<Element>();
   try {
     for (const selector of selectors) {
-      for (const element of document.querySelectorAll(selector)) excluded.add(element);
+      for (const root of roots) {
+        for (const element of root.querySelectorAll(selector)) excluded.add(element);
+      }
     }
   } catch (error) {
     if (error instanceof DOMException && error.name === "SyntaxError") return null;
     throw error;
   }
-
-  function describe(element: Element): string {
-    if (element.id !== "") return `#${CSS.escape(element.id)}`;
-    const parent = element.parentElement;
-    if (parent === null) return element.localName;
-    const siblings = Array.from(parent.children).filter((child) => child.localName === element.localName);
-    return `${describe(parent)} > ${element.localName}:nth-of-type(${siblings.indexOf(element) + 1})`;
-  }
-
-  const nativeControls = "a[href], button, input, select, textarea, details > summary:first-of-type";
+  const initialStops = new Set(stops.deepChain());
   const candidates = new Map(
-    Array.from(document.querySelectorAll(`${nativeControls}, [tabindex]`))
-      .filter((element) => !element.matches(":disabled, input[type=hidden]")
-        && element.closest("[inert]") === null
-        && element.checkVisibility({ visibilityProperty: true }))
-      .map((element) => [element, {
-        reachable: element.matches(nativeControls)
-          || ((element instanceof HTMLElement || element instanceof SVGElement) && element.tabIndex >= 0),
-        marks: element === document.activeElement || excluded.has(element) ? undefined : focusMarks(element),
+    roots.flatMap((root) => Array.from(root.querySelectorAll("a[href], button, input, select, textarea, details > summary:first-of-type, [tabindex]")))
+      .filter((element) => dom.isFocusable(roots, excluded, element))
+      .map((element): [Element, { reachable: boolean; marks: string[] | undefined }] => [element, {
+        reachable: stops.isReachable(element),
+        marks: initialStops.has(element) ? undefined : focusMarks(element),
       }]),
   );
-
-  function radioGroup(element: Element) {
-    if (!(element instanceof HTMLInputElement) || element.type !== "radio" || element.name === "") return undefined;
-    return JSON.stringify([element.name, element.form === null ? -1 : Array.from(document.forms).indexOf(element.form)]);
-  }
-
-  function compositeWidget(element: Element) {
-    return element.closest('[role~="tablist"], [role~="toolbar"], [role~="menu"], [role~="menubar"], [role~="listbox"], [role~="radiogroup"], [role~="grid"], [role~="tree"], [role~="treegrid"]');
-  }
-
-  function currentStop() {
-    const element = document.activeElement;
-    if (element === null || ((element === document.body || element === document.documentElement) && !element.matches(":focus"))) {
-      return null;
-    }
-    return element;
-  }
-
   const visited = new Set<Element>();
   const visitedRadioGroups = new Set<string>();
   const findings: HookFinding[] = [];
-  let previous = currentStop();
+  let previous = stops.deepChain().at(-1) ?? null;
   let skipBoundary = previous !== null;
   let stationaryTabs = 0;
 
   function observeFocus() {
-    const active = currentStop();
-    if (previous !== null && active !== previous && !excluded.has(previous)) {
+    const chain = stops.deepChain();
+    const active = chain.at(-1) ?? null;
+    if (previous !== null && active !== previous && !dom.isExcluded(roots, excluded, previous)) {
       const candidate = candidates.get(previous);
       if (candidate !== undefined && candidate.marks === undefined) candidate.marks = focusMarks(previous);
     }
     const stationary = active === previous;
     stationaryTabs = stationary ? stationaryTabs + 1 : 0;
     previous = active;
-    return { active, stationary, trapped: stationaryTabs >= maxStationaryTabs };
+    return { active, chain, stationary, trapped: stationaryTabs >= maxStationaryTabs };
+  }
+
+  function recordStop(chain: readonly Element[], active: Element) {
+    for (const stop of chain) {
+      visited.add(stop);
+      const group = stops.radioGroup(stop);
+      if (group !== undefined) visitedRadioGroups.add(group);
+    }
+    const before = candidates.get(active)?.marks;
+    if (before !== undefined && !focusMarks(active).some((mark, index) => mark !== "" && mark !== before[index])) {
+      findings.push({ rule: "keyboard-no-focus-indicator", element: dom.describe(roots, active) });
+    }
+  }
+
+  function settleStationary(chain: readonly Element[], active: Element, trapped: boolean):
+    "continue" | "nested" | "complete" | "incomplete" {
+    if (!trapped) return chain.length > 1 ? "nested" : "continue";
+    if (dom.isExcluded(roots, excluded, active)) return "incomplete";
+    findings.push({ rule: "keyboard-trap", element: dom.describe(roots, active) });
+    return "complete";
   }
 
   function atBoundary() {
@@ -136,33 +255,36 @@ function startKeyboardScan({ selectors, focusMarks }: {
     return done;
   }
 
+  function activeDescriptor() {
+    const active = stops.deepChain().at(-1) ?? null;
+    return active === null ? null : dom.describe(roots, active);
+  }
+
   const tabBudget = (candidates.size + 1) * (maxStationaryTabs + 1) + 10;
-  return { atBoundary, candidates, compositeWidget, describe, excluded, findings, focusMarks, observeFocus, radioGroup, tabBudget, visited, visitedRadioGroups };
+  return {
+    atBoundary, activeDescriptor, candidates, findings, observeFocus, recordStop, settleStationary, tabBudget,
+    visited, visitedRadioGroups,
+    compositeWidget: (element: Element) => dom.compositeWidget(roots, element),
+    describe: (element: Element) => dom.describe(roots, element),
+    isExcluded: (element: Element) => dom.isExcluded(roots, excluded, element),
+    radioGroup: stops.radioGroup,
+  };
 }
 
 type Scan = ReturnType<typeof startKeyboardScan>;
 
 function advance(scan: Scan): "continue" | "nested" | "complete" | "incomplete" {
   if (scan === null) return "incomplete";
-  const { active, stationary, trapped } = scan.observeFocus();
+  const { active, chain, stationary, trapped } = scan.observeFocus();
   if (active === null) return scan.atBoundary() ? "complete" : "continue";
-  if (active instanceof HTMLIFrameElement || active.shadowRoot?.activeElement) return "nested";
-  if (stationary) {
-    if (!trapped) return "continue";
-    if (scan.excluded.has(active)) return "incomplete";
-    scan.findings.push({ rule: "keyboard-trap", element: scan.describe(active) });
-    return "complete";
+  if (chain.length === 1 && active instanceof HTMLIFrameElement) {
+    scan.visited.add(active);
+    return "nested";
   }
+  if (stationary) return scan.settleStationary(chain, active, trapped);
   if (scan.visited.has(active)) return "complete";
-  scan.visited.add(active);
-  const group = scan.radioGroup(active);
-  if (group !== undefined) scan.visitedRadioGroups.add(group);
-
-  const before = scan.candidates.get(active)?.marks;
-  if (before !== undefined && !scan.focusMarks(active).some((mark, index) => mark !== "" && mark !== before[index])) {
-    scan.findings.push({ rule: "keyboard-no-focus-indicator", element: scan.describe(active) });
-  }
-  return "continue";
+  scan.recordStop(chain, active);
+  return chain.length > 1 ? "nested" : "continue";
 }
 
 function finish(scan: Scan, completed: boolean) {
@@ -170,9 +292,10 @@ function finish(scan: Scan, completed: boolean) {
   if (!completed) return scan.findings;
   const visitedWidgets = new Set(Array.from(scan.visited, scan.compositeWidget));
   for (const [element, { reachable }] of scan.candidates) {
-    if (!reachable || scan.visited.has(element) || scan.excluded.has(element)) continue;
+    if (!reachable || scan.visited.has(element) || scan.isExcluded(element)) continue;
     const widget = scan.compositeWidget(element);
-    if ((element instanceof HTMLElement || element instanceof SVGElement) && element.tabIndex === -1
+    const view = element.ownerDocument.defaultView ?? window;
+    if ((element instanceof view.HTMLElement || element instanceof view.SVGElement) && element.tabIndex === -1
       && widget !== null && visitedWidgets.has(widget)) continue;
     const group = scan.radioGroup(element);
     if (group !== undefined && scan.visitedRadioGroups.has(group)) continue;
@@ -191,7 +314,18 @@ export async function checkKeyboard(
 ): Promise<KeyboardResult> {
   const focusMarks = await page.evaluateHandle(buildFocusMarks);
   try {
-    return await scanKeyboard(page, await page.evaluateHandle(startKeyboardScan, { selectors, focusMarks }), visitor, beforeFocusMeasurement);
+    const dom = await page.evaluateHandle(buildDomLib);
+    try {
+      const stops = await page.evaluateHandle(buildStopLib);
+      try {
+        const scan = await page.evaluateHandle(startKeyboardScan, { selectors, focusMarks, dom, stops });
+        return await scanKeyboard(page, scan, visitor, beforeFocusMeasurement);
+      } finally {
+        await stops.dispose();
+      }
+    } finally {
+      await dom.dispose();
+    }
   } finally {
     await focusMarks.dispose();
   }
@@ -211,13 +345,7 @@ async function scanKeyboard(
       await beforeFocusMeasurement?.();
       const outcome = await scan.evaluate(advance);
       if (outcome === "continue" || outcome === "complete") {
-        const descriptor = await scan.evaluate((state) => {
-          const active = document.activeElement;
-          if (state === null || !(active instanceof Element)) return null;
-          if ((active === document.body || active === document.documentElement) && !active.matches(":focus")) return null;
-          return state.describe(active);
-        });
-        await visitor?.(descriptor);
+        await visitor?.(await scan.evaluate((state) => state?.activeDescriptor() ?? null));
       }
       if (outcome === "nested") {
         nestedTabs++;

@@ -36,6 +36,7 @@ Run the checks from the workspace root:
 
 The keyboard check is on by default.
 Set `"keyboard": false` to turn it off or use `keyboard.exclude` to omit elements by CSS selector in `mantis.browser.json`.
+Excluded selectors also match elements inside open shadow roots and same origin frames.
 The contrast check is on by default.
 Set `"contrast": false` to turn it off or use `contrast.exclude` to omit elements by CSS selector in `mantis.browser.json`.
 The motion check is on by default.
