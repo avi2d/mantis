@@ -165,24 +165,31 @@ Chromium checks CSS selector syntax when it opens a selected route.
 
 ### Assets
 
-Set `"assets": true` to check the failed requests from each route's initial load.
-The check is off if `assets` is absent or false.
+Set `"assets": true` to check failed requests and HTTP errors during each route's initial load.
+Set `"assets": "strict"` to also check console errors, uncaught exceptions, and requests to another origin.
 
 ```json
-{ "assets": true }
+{ "assets": "strict" }
 ```
 
-Browser listens from navigation until load plus a 500 millisecond settle.
-The check does not include requests from hooks or the keyboard walk, or requests that start after the settle.
+The check is off if `assets` is absent or false.
+Browser rejects any value other than true, false, or `"strict"` as an invalid plan.
+Browser starts listening before navigation and stops 500 milliseconds after load.
+The check does not include events from hooks or the keyboard walk.
+In strict mode, Browser compares each request's scheme, host, and port with the site origin.
+A request to another origin fails even if it succeeds.
+URLs without an origin, such as `data:` URLs, do not count as requests to another origin.
 
 | Rule | Finding |
 | --- | --- |
 | `asset-request-failed` | A request failed to load. The finding names the URL and the browser error. |
 | `asset-http-error` | A response returned HTTP 400 or higher. The finding names the URL and status. |
+| `asset-console-error` | In strict mode, the page logged a console error. The finding includes the console message. |
+| `asset-page-error` | In strict mode, an uncaught exception occurred. The finding includes the error name and message. |
+| `asset-cross-origin-request` | In strict mode, the page made a request to another origin. The finding names the URL. |
 
 One resource can produce more than one finding.
 A missing stylesheet can report an HTTP error and a failed request.
-A value other than true or false makes the plan invalid.
 
 ### Weight
 
@@ -354,6 +361,9 @@ If the scenario throws, Browser reports the message as a `hook` finding on `docu
 The check verifies that npm leaves the browser cache absent and that only `mantis-browser install` fills it.
 It runs the installed bin on a clean page and a page with an unnamed button.
 The asset fixtures show that a missing stylesheet fails only with opt-in and passes after the file is restored.
+At 1440 by 900, strict mode reports a console error, an uncaught exception, and a successful stylesheet request to a second origin in separate fixtures.
+Each of those fixtures passes with `assets` set to true or left out.
+Strict mode passes a page with a same-origin stylesheet and a console warning.
 A hook checks that the stylesheet loads and that no Tab press has reached the page.
 The hook also reports a heading finding.
 The viewport fixture reads the default and declared sizes inside the page.
