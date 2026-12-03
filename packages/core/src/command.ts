@@ -2,7 +2,7 @@
 import { printCommandResult, type CommandResult } from "@avi2dg/mantis-shared";
 import { parseInvocation } from "./arguments";
 import type { Config } from "./config";
-import { gateNames, isGateName, loadGate, type GateName } from "./registry";
+import { gateNames, isGateName, lintProfiles, loadGate, type GateName } from "./registry";
 import { configPath } from "./settings-change";
 import { readSnapshot, regularFile, type Snapshot } from "./snapshot";
 
@@ -18,9 +18,10 @@ async function readConfig(snapshot: Snapshot): Promise<Config> {
 
 function selectedGates(gate: GateName | undefined, config: Config): readonly GateName[] {
   if (gate !== undefined) return [gate];
-  const enrolled = new Set(config.lint?.gates);
+  const { gates = [], profile } = config.lint ?? {};
+  const enrolled = new Set<GateName>([...gates, ...(profile === undefined ? [] : lintProfiles[profile])]);
   if (enrolled.size === 0) {
-    throw new Error("No lint gates enrolled. Run mantis check <gate> or set lint.gates in mantis.core.json.");
+    throw new Error("No lint gates enrolled. Run mantis check <gate> or set lint.gates or lint.profile in mantis.core.json.");
   }
   return gateNames.filter(isGateName).filter((name) => enrolled.has(name));
 }

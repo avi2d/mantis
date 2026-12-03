@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
-import type { Config } from "./config";
+import type { Policies } from "./policy-settings";
 import { regularFile, type Snapshot } from "./snapshot";
 
 export const configPath = "mantis.core.json";
 
-function configField(source: string, key: keyof Config): unknown {
+function configField(source: string, key: keyof Policies): unknown {
   let value: unknown;
   try {
     value = JSON.parse(source);
@@ -15,7 +15,7 @@ function configField(source: string, key: keyof Config): unknown {
   return Object.getOwnPropertyDescriptor(value, key)?.value;
 }
 
-export function settingsChanged<Key extends keyof Config>(snapshot: Snapshot, key: Key, current: Config[Key]): boolean {
+export function settingsChanged<Key extends keyof Policies>(snapshot: Snapshot, key: Key, current: Policies[Key]): boolean {
   if (snapshot.scope.kind === "tree") return true;
   const before = snapshot.scope.before.get(configPath);
   const head = snapshot.entries.get(configPath);

@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import type { Config } from "./config";
+import type { Policies } from "./policy-settings";
 import type { Finding, GateResult } from "./gate-result";
 import { localTarget, markdownFile, markdownLinks, markdownNodes, parseMarkdown } from "./markdown";
 import { settingsChanged } from "./settings-change";
@@ -58,7 +58,7 @@ function inventoryChanged(current: Snapshot["entries"], previous: Snapshot["entr
   });
 }
 
-export function checkAdrIndex(snapshot: Snapshot, config: Config): GateResult {
+export function checkAdrIndex(snapshot: Snapshot, config: Pick<Policies, "adrIndex">): GateResult {
   const policy = config.adrIndex;
   if (!policy) throw new Error("Declare adrIndex.directory and adrIndex.index in mantis.core.json.");
   const { directory, index } = policy;

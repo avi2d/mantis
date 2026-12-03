@@ -1,5 +1,5 @@
 import { budgetInputs } from "./budget-inputs";
-import type { Config } from "./config";
+import type { Policies } from "./policy-settings";
 import type { Finding, GateResult } from "./gate-result";
 import { htmlText, type TextPart } from "./html";
 import { markdownFile, markdownNodes, parseMarkdown } from "./markdown";
@@ -48,7 +48,7 @@ function longSentences(parts: readonly TextPart[], path: string, limit: number):
   return findings;
 }
 
-export function checkCopy(snapshot: Snapshot, config: Config): GateResult {
+export function checkCopy(snapshot: Snapshot, config: Pick<Policies, "copy">): GateResult {
   const policy = config.copy;
   if (!policy) throw new Error("Declare copy.inputs and copy.maxSentenceWords in mantis.core.json.");
   const inputs = budgetInputs(snapshot, {

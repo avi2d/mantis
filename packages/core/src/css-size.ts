@@ -1,5 +1,5 @@
 import { budgetInputs } from "./budget-inputs";
-import type { Config } from "./config";
+import type { Policies } from "./policy-settings";
 import type { Finding, GateResult } from "./gate-result";
 import { settingsChanged } from "./settings-change";
 import type { Snapshot } from "./snapshot";
@@ -10,7 +10,7 @@ function physicalLines(source: string): number {
   return source.endsWith("\n") || source.endsWith("\r") ? breaks : breaks + 1;
 }
 
-export function checkCssSize(snapshot: Snapshot, config: Config): GateResult {
+export function checkCssSize(snapshot: Snapshot, config: Pick<Policies, "cssSize">): GateResult {
   const policy = config.cssSize;
   if (!policy) throw new Error("Declare cssSize.inputs and cssSize.maxLines in mantis.core.json.");
   const inputs = budgetInputs(snapshot, {

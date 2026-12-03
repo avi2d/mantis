@@ -1,7 +1,7 @@
 # Mantis
 
 Mantis is a Bun workspace for separately installable checks packages for TypeScript repositories.
-Core checks comments in committed JavaScript and TypeScript files.
+Core checks committed files for banned comments, broken Markdown links, and policy violations in declared docs and code.
 Browser runs axe-core, keyboard, contrast, motion, asset, weight, shift, and pixel checks, and optional repository hooks in headless Chromium against declared routes in a built site.
 Nothing in the workspace is published.
 
@@ -32,12 +32,13 @@ Run the checks from the workspace root:
 - Run `bun run check:browser-adapters` to print a report-only comparison of the installed Browser commands.
 - Run `bun run check:core-pack` to install the Core tarball with npm outside the workspace and exercise the installed command.
 
-## Check comments with Core
+## Check committed files with Core
 
 1. Install the Core tarball with `npm install <tarball>`.
 1. From a Git repository root with a commit, run `bunx --no-install mantis check comments`.
 
-To enroll the gate in `mantis lint`, commit `mantis.core.json` with `{"lint":{"gates":["comments"]}}`.
+To run the comments and docs gates together, commit `mantis.core.json` with `{"lint":{"profile":"standards"}}` and run `mantis lint`.
+To run a different set of gates, list their names in `lint.gates`.
 See the [Core command reference](docs/core-command.md) for scope, rules, and exits.
 
 ## Check a built site with Browser

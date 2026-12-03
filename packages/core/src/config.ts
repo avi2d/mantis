@@ -1,20 +1,18 @@
 import { Result, Schema, SchemaIssue } from "effect";
 import type { Document } from "effect/JsonSchema";
 import { CommentSettings } from "./comment-settings";
-import { AdrIndexSettings, CopySettings, CssSizeSettings, DocsSettings } from "./policy-settings";
-import { gateNames, isGateName } from "./registry";
+import { policyFields } from "./policy-settings";
+import { gateNames, isGateName, profileNames } from "./registry";
 
 const shapeOptions = { onExcessProperty: "error" } as const;
 
 const ConfigSchema = Schema.Struct({
   lint: Schema.optionalKey(Schema.Struct({
+    profile: Schema.optionalKey(Schema.Literals(profileNames)),
     gates: Schema.optionalKey(Schema.UniqueArray(Schema.Literals(gateNames.filter(isGateName)))),
   })),
   comments: Schema.optionalKey(CommentSettings),
-  adrIndex: Schema.optionalKey(AdrIndexSettings),
-  copy: Schema.optionalKey(CopySettings),
-  cssSize: Schema.optionalKey(CssSizeSettings),
-  docs: Schema.optionalKey(DocsSettings),
+  ...policyFields,
 });
 
 export type Config = typeof ConfigSchema.Type;

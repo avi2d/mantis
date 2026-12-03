@@ -1,5 +1,5 @@
 import type { Root } from "mdast";
-import type { Config } from "./config";
+import type { Policies } from "./policy-settings";
 import type { Finding } from "./gate-result";
 import { headingText } from "./markdown";
 import { settingsChanged } from "./settings-change";
@@ -29,7 +29,7 @@ function outlineFindings(document: Root, path: string, template: TemplateName): 
   return findings;
 }
 
-export function checkTemplates(snapshot: Snapshot, policy: Config["docs"], documents: ReadonlyMap<string, Root>): readonly Finding[] {
+export function checkTemplates(snapshot: Snapshot, policy: Policies["docs"], documents: ReadonlyMap<string, Root>): readonly Finding[] {
   if (!policy?.templates?.length) return [];
   const recheck = settingsChanged(snapshot, "docs", policy);
   const findings: Finding[] = [];

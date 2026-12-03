@@ -156,7 +156,7 @@ export async function changesFixture({ commit, check, git }: FixtureRepo): Promi
 
 export async function configFixture({ commit, check }: FixtureRepo): Promise<void> {
   await commit({ "clean.ts": "export const ok = true;\n" });
-  const empty = refused("No lint gates enrolled. Run mantis check <gate> or set lint.gates in mantis.core.json.");
+  const empty = refused("No lint gates enrolled. Run mantis check <gate> or set lint.gates or lint.profile in mantis.core.json.");
   await check("refuses bare lint rather than passing an empty suite", ["lint"], empty);
   await commit({ "mantis.core.json": '{"lint":{"gates":[]}}' });
   await check("does not infer enrollment from an empty gate list", ["lint"], empty);

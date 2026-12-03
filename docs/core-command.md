@@ -10,7 +10,7 @@ The `mantis` command runs Core gates from a Git repository root with Bun and Git
 | Command | Work |
 | --- | --- |
 | `mantis check <gate>` | Runs only the named gate. |
-| `mantis lint` | Runs the gates named in `lint.gates` once each. An empty suite is a refusal. |
+| `mantis lint` | Runs the union of the chosen profile and the gates named in `lint.gates`. Each gate runs once. An empty suite is a refusal. |
 | `mantis --help` | Lists commands and gates without reading Git or config. |
 
 ## Scope
@@ -102,18 +102,15 @@ It refuses unknown fields and duplicate gate names.
 
 | Key | Value |
 | --- | --- |
-| `lint.gates` | An array of gates to run with `mantis lint`. Available gates are `comments`, `docs`, `adr-index`, `copy`, `css-size`, and `suppressions`. |
+| `lint.profile` | The optional `standards` profile enrolls `comments` and `docs`. It adds no template assignments or tracker prefixes. |
+| `lint.gates` | An array of gates to run with `mantis lint`. Run `mantis --help` for the available names. |
 | `comments.trackerKeyPrefixes` | An array of prefixes such as `["TASK"]`. Each prefix starts with a letter and can contain ASCII letters, digits, underscores, and hyphens. |
-
 | `adrIndex.directory` | The repository-relative directory that holds the records. |
 | `adrIndex.index` | The repository-relative path to the Markdown index. |
-
 | `copy.inputs` | A nonempty array of patterns for tracked `.md`, `.html`, or `.htm` files. |
 | `copy.maxSentenceWords` | A positive integer word limit. |
-
 | `cssSize.inputs` | A nonempty array of patterns for tracked `.css` files. |
 | `cssSize.maxLines` | A positive integer line limit. |
-
 | `docs.templates` | An array of `{ "path": "guide.md", "template": "reference" }` assignments. Assign each path at most once. |
 
 The package exports the editor schema at `@avi2dg/mantis/config.schema.json`.

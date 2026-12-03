@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import type { Config } from "./config";
+import type { Policies } from "./policy-settings";
 import { checkTemplates } from "./docs-templates";
 import type { GateResult } from "./gate-result";
 import { localTarget, markdownAnchors, markdownFile, markdownLinks, markdownNodes, parseMarkdown, type MarkdownLink } from "./markdown";
@@ -51,7 +51,7 @@ function newlyBroken(current: readonly MarkdownLink[], previous: readonly Markdo
   });
 }
 
-export function checkDocs(snapshot: Snapshot, config: Config): GateResult {
+export function checkDocs(snapshot: Snapshot, config: Pick<Policies, "docs">): GateResult {
   const { scope } = snapshot;
   const current = markdownDocuments(snapshot, snapshot.entries);
   const findings = [...checkTemplates(snapshot, config.docs, current.documents)];
