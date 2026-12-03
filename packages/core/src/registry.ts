@@ -2,6 +2,7 @@ const registry = {
   comments: () => import("./comments").then(({ checkComments }) => checkComments),
   "adr-index": () => import("./adr-index").then(({ checkAdrIndex }) => checkAdrIndex),
   copy: () => import("./copy").then(({ checkCopy }) => checkCopy),
+  "css-size": () => import("./css-size").then(({ checkCssSize }) => checkCssSize),
   docs: () => import("./docs").then(({ checkDocs }) => checkDocs),
 };
 

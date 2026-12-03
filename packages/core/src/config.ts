@@ -1,7 +1,7 @@
 import { Result, Schema, SchemaIssue } from "effect";
 import type { Document } from "effect/JsonSchema";
 import { CommentSettings } from "./comment-settings";
-import { AdrIndexSettings, CopySettings } from "./policy-settings";
+import { AdrIndexSettings, CopySettings, CssSizeSettings } from "./policy-settings";
 import { gateNames, isGateName } from "./registry";
 
 const shapeOptions = { onExcessProperty: "error" } as const;
@@ -13,6 +13,7 @@ const ConfigSchema = Schema.Struct({
   comments: Schema.optionalKey(CommentSettings),
   adrIndex: Schema.optionalKey(AdrIndexSettings),
   copy: Schema.optionalKey(CopySettings),
+  cssSize: Schema.optionalKey(CssSizeSettings),
 });
 
 export type Config = typeof ConfigSchema.Type;

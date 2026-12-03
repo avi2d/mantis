@@ -13,6 +13,11 @@ export const CopySettings = Schema.Struct({
   maxSentenceWords: PositiveInteger,
 });
 
+export const CssSizeSettings = Schema.Struct({
+  inputs: InputGlobs,
+  maxLines: PositiveInteger,
+});
+
 export const AdrIndexSettings = Schema.Struct({
   directory: RepoPath,
   index: RepoPath,

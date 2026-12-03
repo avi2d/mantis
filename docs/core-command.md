@@ -70,6 +70,13 @@ Both scopes refuse an input pattern that matches no tracked file of the supporte
 Patterns use repository-relative paths with optional `*`, `**`, and `?` wildcards.
 Change scope checks whole changed files and rechecks all selected files when the policy changes.
 
+## CSS size
+
+The `css-size` gate counts physical lines in declared tracked CSS files.
+Empty files have zero lines, blank lines count, and a line ending after the last line does not add another line.
+A file can use the full line limit.
+The gate uses the same pattern and change-scope rules as `copy`.
+
 ## Config
 
 Core reads optional `mantis.core.json` from `HEAD` in either scope.
@@ -77,7 +84,7 @@ It refuses unknown fields and duplicate gate names.
 
 | Key | Value |
 | --- | --- |
-| `lint.gates` | An array of gates to run with `mantis lint`. Available gates are `comments`, `docs`, `adr-index`, and `copy`. |
+| `lint.gates` | An array of gates to run with `mantis lint`. Available gates are `comments`, `docs`, `adr-index`, `copy`, and `css-size`. |
 | `comments.trackerKeyPrefixes` | An array of prefixes such as `["TASK"]`. Each prefix starts with a letter and can contain ASCII letters, digits, underscores, and hyphens. |
 
 | `adrIndex.directory` | The repository-relative directory that holds the records. |
@@ -85,6 +92,9 @@ It refuses unknown fields and duplicate gate names.
 
 | `copy.inputs` | A nonempty array of patterns for tracked `.md`, `.html`, or `.htm` files. |
 | `copy.maxSentenceWords` | A positive integer word limit. |
+
+| `cssSize.inputs` | A nonempty array of patterns for tracked `.css` files. |
+| `cssSize.maxLines` | A positive integer line limit. |
 
 The package exports the editor schema at `@avi2dg/mantis/config.schema.json`.
 
