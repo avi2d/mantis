@@ -21,7 +21,11 @@ export async function packWorkspacePackage(name: "browser" | "core", archive: st
       await mkdir(destination, { recursive: true });
       await cp(join(source, "src"), join(destination, "src"), { recursive: true });
       await cp(join(source, "package.json"), join(destination, "package.json"));
-      if (packageName === "browser") await cp(join(source, "LICENSE"), join(destination, "LICENSE"));
+      if (packageName === "browser") {
+        for (const license of ["LICENSE", "THIRD-PARTY-LICENSES"]) {
+          await cp(join(source, license), join(destination, license));
+        }
+      }
     }
     await Bun.write(join(staging, "package.json"), JSON.stringify({ private: true, workspaces: ["packages/*"] }));
     await run([process.execPath, "install", "--ignore-scripts"], staging, signal);
