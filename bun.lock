@@ -44,6 +44,8 @@
 
     "@avi2dg/checks-darwin-arm64": ["@avi2dg/checks-darwin-arm64@0.122.1", "", { "os": "darwin", "cpu": "arm64" }, "sha512-Lo559wGK60/MJMcAwa5KYSNJf2HLUuLXb5JdSpekZ6d7fzQjknMS8puYFk3rlzK4xiSSIoY6wZmXuAudIirjvw=="],
 
+    "@avi2dg/checks-linux-x64": ["@avi2dg/checks-linux-x64@0.122.1", "", { "os": "linux", "cpu": "x64", "libc": "glibc" }, "sha512-iMjOe0htvldSRPFI8J5ubtrUy5XIbkIfQRoyFxnj22LH/HGQoHKopy/mSwQILi63DFv69ySruT2mD/OqfOQNsA=="],
+
     "@avi2dg/mantis-browser": ["@avi2dg/mantis-browser@workspace:packages/browser"],
 
     "@avi2dg/mantis-shared": ["@avi2dg/mantis-shared@workspace:packages/shared"],
