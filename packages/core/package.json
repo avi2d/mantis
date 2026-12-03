@@ -1,0 +1,13 @@
+{
+  "name": "@avi2dg/mantis",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "mantis": "./dist/command.js"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "prepack": "bun build src/command.ts --target=bun --splitting --minify --outdir=dist"
+  }
+}
