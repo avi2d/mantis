@@ -1,5 +1,31 @@
 import type { FixtureRepo } from "./core-pack-fixtures";
 
+export async function cssSizeFixture({ commit, check, git }: FixtureRepo): Promise<void> {
+  const gate = ["check", "css-size"];
+  await commit({
+    "mantis.core.json": '{"cssSize":{"inputs":["ui/**/*.css"],"maxLines":2}}',
+    "ui/page.css": ".one {}\r\n\r\n.two {}",
+    "ui/empty.css": "",
+    "other.css": "one\ntwo\nthree\nfour\n",
+  });
+  await check("counts an interior blank line and an unterminated last line", gate, {
+    exit: 1, stdout: "mantis: css-size [line-limit] ui/page.css:3: Reduce this file from 3 lines to at most 2.\n", stderr: "",
+  });
+  await commit({ "ui/page.css": ".one {}\r\n.two {}\r\n" });
+  await check("does not count a final CRLF as an extra line or read undeclared CSS", gate, {
+    exit: 0, stdout: "mantis: css-size (tree): checked 2 files; no findings\n", stderr: "",
+  });
+  const base = await git("rev-parse", "HEAD");
+  await commit({ "mantis.core.json": '{"cssSize":{"inputs":["ui/**/*.css"],"maxLines":1}}' });
+  await check("does not skip unchanged CSS after a limit reduction or report the empty file", [...gate, "--base", base], {
+    exit: 1, stdout: "mantis: css-size [line-limit] ui/page.css:2: Reduce this file from 2 lines to at most 1.\n", stderr: "",
+  });
+  await commit({ "mantis.core.json": '{"cssSize":{"inputs":["missing.css"],"maxLines":2}}' });
+  await check("does not use unrelated tracked CSS when a declared input is missing", gate, {
+    exit: 2, stdout: "", stderr: 'mantis: css-size (tree): cssSize.inputs pattern "missing.css" matches no tracked CSS file.\n',
+  });
+}
+
 export async function copyFixture({ commit, check, git }: FixtureRepo): Promise<void> {
   const gate = ["check", "copy"];
   const policy = (words: number) => JSON.stringify({ copy: { inputs: ["text/**/*.md", "text/*.html"], maxSentenceWords: words } });
