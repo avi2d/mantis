@@ -1,7 +1,7 @@
 export type Finding = {
   readonly path: string;
-  readonly line: number;
-  readonly rule: "suppression" | "record-pointer" | "doc-block";
+  readonly line?: number;
+  readonly rule: string;
   readonly fix: string;
 };
 

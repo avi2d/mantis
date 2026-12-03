@@ -1,11 +1,16 @@
 import { deepEqual, equal, ok, rejects } from "node:assert/strict";
 import { chmod, lstat, mkdir, mkdtemp, realpath, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, isAbsolute, join, relative, sep } from "node:path";
+import { delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
 import {
   assertCase, batchFixture, changesFixture, commentsFixture, configFixture, historyFixture, recordPointersFixture, snapshotFixture,
   type CaseResult, type FixtureRepo,
 } from "./core-pack-fixtures";
+import { adrIndexFixture } from "./core-adr-fixtures";
+import { copyFixture, cssSizeFixture } from "./core-budget-fixtures";
+import { docsFixture, templatesFixture } from "./core-docs-fixtures";
+import { standardsFixture } from "./core-standards-fixtures";
+import { suppressionsFixture } from "./core-suppressions-fixtures";
 import { packWorkspacePackage } from "./pack-workspace";
 
 const workspace = await realpath(join(import.meta.dir, ".."));
@@ -42,14 +47,16 @@ async function command(args: readonly string[], cwd: string): Promise<string> {
   return stdout.trim();
 }
 
+const templateNames = ["adr", "changelog", "explanation", "how-to", "readme", "reference", "tutorial", "vision"];
+
 async function inspectArchive() {
   const paths = (await command(["tar", "-tzf", archive], scratch)).split("\n").sort();
-  const chunks = /^package\/dist\/(?:command|config|comments)-[a-z0-9]+\.js$/;
+  const chunks = /^package\/dist\/(?:command|config|comments|docs|adr-index|copy|css-size|suppressions)-[a-z0-9]+\.js$/;
   const fixed = ["package/package.json", "package/dist/command.js", "package/dist/config.schema.json",
-    "package/dist/THIRD-PARTY-NOTICES.txt"].sort();
-  deepEqual(paths.filter((path) => !chunks.test(path)), fixed, "archive exposes only the bin, schema, notices, and JS chunks");
-  const lazy = paths.filter((path) => /^package\/dist\/(?:config|comments)-/.test(path));
-  equal(lazy.length, 2, "the config decoder and comments each ship as a lazy chunk");
+    "package/dist/THIRD-PARTY-NOTICES.txt", ...templateNames.map((name) => `package/dist/templates/${name}.md`)].sort();
+  deepEqual(paths.filter((path) => !chunks.test(path)), fixed, "archive exposes only the bin, schema, templates, notices, and JS chunks");
+  const lazy = paths.filter((path) => /^package\/dist\/(?:config|comments|docs|adr-index|copy|css-size|suppressions)-/.test(path));
+  equal(lazy.length, 7, "the config decoder and each gate ship as lazy chunks");
   console.log(`Core archive: ${Bun.file(archive).size} bytes\n${paths.join("\n")}`);
   return lazy.map((path) => path.slice("package/".length));
 }
@@ -71,6 +78,21 @@ async function install() {
   console.log(`Installed npm graph:\n${graph.map((path) => relative(consumer, path) || ".").join("\n")}`);
 }
 
+async function staticChunks(entry: string): Promise<ReadonlyMap<string, number>> {
+  const transpiler = new Bun.Transpiler({ loader: "js" });
+  const chunks = new Map<string, number>();
+  const pending = new Set([entry]);
+  for (const path of pending) {
+    const file = Bun.file(join(installed, path));
+    const source = (await file.text()).replace(/^#![^\n]*\n/, "");
+    chunks.set(path, file.size);
+    for (const { kind, path: specifier } of transpiler.scanImports(source)) {
+      if (kind === "import-statement" && specifier.startsWith("./")) pending.add(join(dirname(path), specifier));
+    }
+  }
+  return chunks;
+}
+
 async function checkPublicImports(lazyChunks: readonly string[]) {
   const schema = await command([process.execPath, "-e",
     'import schema from "@avi2dg/mantis/config.schema.json"; console.log(JSON.stringify(schema))'], consumer);
@@ -78,9 +100,35 @@ async function checkPublicImports(lazyChunks: readonly string[]) {
   ok(typeof document === "object" && document !== null && "$schema" in document && "additionalProperties" in document);
   equal(document.$schema, "https://json-schema.org/draft/2020-12/schema");
   equal(document.additionalProperties, false);
+  const templates = await command([process.execPath, "-e",
+    `for (const name of process.argv.slice(1)) {
+      const url = import.meta.resolve("@avi2dg/mantis/templates/" + name + ".md");
+      const text = await Bun.file(new URL(url)).text();
+      if (!text.startsWith("# ")) throw new Error("Missing template title: " + name);
+      console.log(name);
+    }`, ...templateNames], consumer);
+  deepEqual(templates.split("\n"), templateNames, "all generic templates resolve through the installed package exports");
+  const rawHtml = await command([process.execPath, "-e",
+    `import { fromMarkdown } from "mdast-util-from-markdown";
+    const found = {};
+    const visit = (node, name) => {
+      if (node.type === "html") found[name].push(node.value);
+      for (const child of node.children ?? []) visit(child, name);
+    };
+    for (const [name, path] of process.argv.slice(1).map((arg) => arg.split("=", 2))) {
+      found[name] = [];
+      visit(fromMarkdown(await Bun.file(path).text()), name);
+    }
+    console.log(JSON.stringify(found));`,
+    ...templateNames.map((name) => `${name}=${join(installed, "dist/templates", `${name}.md`)}`)], join(workspace, "packages/core"));
+  deepEqual(JSON.parse(rawHtml), Object.fromEntries(templateNames.map((name) => [name, []])),
+    "no packed template prompt parses as raw HTML that a Markdown renderer hides");
   const decoder = lazyChunks.find((path) => path.startsWith("dist/config-"));
   ok(decoder);
-  console.log(`Installed config decoder chunk: ${Bun.file(join(installed, decoder)).size} bytes`);
+  const helpChunks = await staticChunks("dist/command.js");
+  const decoderChunks = await staticChunks(decoder);
+  const decoderBytes = [...decoderChunks].reduce((bytes, [path, size]) => bytes + (helpChunks.has(path) ? 0 : size), 0);
+  console.log(`Installed config decoder beyond the help path: ${decoderBytes} bytes`);
 
   for (const path of lazyChunks) await rename(join(installed, path), join(installed, `${path}.held`));
   try {
@@ -88,7 +136,7 @@ async function checkPublicImports(lazyChunks: readonly string[]) {
     assertCase("help does not read Git, decode config, or load the gate", actual, {
       exit: 0,
       stdout: "mantis: usage: mantis check <gate> | mantis lint | mantis --help\n"
-        + "Scope options: [--scope change|tree] [--base <git-ref>]\nGates: comments\n",
+        + "Scope options: [--scope change|tree] [--base <git-ref>]\nGates: adr-index, comments, copy, css-size, docs, suppressions\n",
       stderr: "",
     });
   } finally {
@@ -160,7 +208,7 @@ try {
   const lazyChunks = await inspectArchive();
   await install();
   await checkPublicImports(lazyChunks);
-  for (const fixture of [recordPointersFixture, batchFixture, commentsFixture, snapshotFixture, changesFixture, configFixture, historyFixture]) {
+  for (const fixture of [standardsFixture, templatesFixture, suppressionsFixture, cssSizeFixture, copyFixture, adrIndexFixture, docsFixture, recordPointersFixture, batchFixture, commentsFixture, snapshotFixture, changesFixture, configFixture, historyFixture]) {
     await fixture(await fixtureRepo());
   }
   await checkTruncatedGitOutput();

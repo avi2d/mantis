@@ -9,8 +9,8 @@ The `mantis` command runs Core gates from a Git repository root with Bun and Git
 
 | Command | Work |
 | --- | --- |
-| `mantis check comments` | Runs only the comments gate. |
-| `mantis lint` | Runs the gates named in `lint.gates` once each. An empty suite is a refusal. |
+| `mantis check <gate>` | Runs only the named gate. |
+| `mantis lint` | Runs the union of the chosen profile and the gates named in `lint.gates`. Each gate runs once. An empty suite is a refusal. |
 | `mantis --help` | Lists commands and gates without reading Git or config. |
 
 ## Scope
@@ -42,6 +42,65 @@ Record pointers include uppercase `ADR-3` or `ADR 3`, `docs/adr` paths, `owner/r
 Issue numbers need a repository name or an issue context such as `issue #12`, `PR #12`, `fixes #12`, or `closes #12`.
 The gate accepts ordinary prose such as `#000 on #fff`, `step #2 runs first`, and `adr 3 of the ladder`.
 
+## Docs
+
+The gate checks Markdown links and images in tracked `.md` files, including links that use reference definitions.
+A relative path starts at the source file's directory, and a path that starts with `/` starts at the repository root.
+Markdown fragments match GitHub heading anchors or explicit HTML anchors.
+A link to a tracked submodule or symbolic link passes without a fragment and is broken with one.
+The gate does not follow a symbolic link or read a submodule, so a path inside a submodule is broken.
+The gate does not fetch external URLs or require any page by default.
+
+Tree scope checks all local links.
+Change scope reports newly broken links, including links in unchanged files that point at a deleted file or anchor.
+
+To check a document's outline, assign a template to its path in `docs.templates`.
+The gate checks the title and the required sections in template order.
+Change scope checks the outline when the assigned document or the assignments change.
+Both scopes refuse missing assigned documents.
+
+The package exports Markdown files at `@avi2dg/mantis/templates/*.md`.
+Available templates are `readme`, `changelog`, `adr`, `vision`, `explanation`, `how-to`, `reference`, and `tutorial`.
+Each template shows its prompts in square brackets, such as `[Project name]`, for you to replace.
+Installing Core does not copy templates into your repository.
+
+## Decision record index
+
+The `adr-index` gate checks the tracked index at `adrIndex.index` against the Markdown files directly in `adrIndex.directory`.
+The index must link to each record once, in path order.
+The index itself and nested files are not records.
+Change scope checks the full index when the declaration, index, or records change.
+
+## Copy
+
+The `copy` gate checks the sentence length of text in declared tracked Markdown and HTML files.
+It counts words in prose, not link destinations, code, styles, or scripts.
+In Markdown, it also skips the text inside inline HTML `<code>`, `<kbd>`, and `<samp>` elements.
+Each Markdown or HTML table cell is checked on its own.
+It reads HTML as written and does not build a site or apply a stylesheet.
+A sentence can use the full word limit.
+
+Both scopes refuse an input pattern that matches no tracked file of the supported types.
+Patterns use repository-relative paths with optional `*`, `**`, and `?` wildcards.
+Change scope checks whole changed files and rechecks all selected files when the policy changes.
+
+## CSS size
+
+The `css-size` gate counts physical lines in declared tracked CSS files.
+Empty files have zero lines, blank lines count, and a line ending after the last line does not add another line.
+A file can use the full line limit.
+The gate uses the same pattern and change-scope rules as `copy`.
+
+## Native suppressions
+
+The `suppressions` gate reads tracked `oxlint-suppressions.json` and `stylelint-suppressions.json` files at the repository root.
+It does not run either linter or write suppression files.
+Tree scope reports each positive count.
+Change scope reports new or larger counts for each tool, file, and rule.
+A file renamed in the change is compared with the counts at its old path.
+A missing native file provides no counts.
+If neither snapshot has a native file, the gate skips.
+
 ## Config
 
 Core reads optional `mantis.core.json` from `HEAD` in either scope.
@@ -49,8 +108,16 @@ It refuses unknown fields and duplicate gate names.
 
 | Key | Value |
 | --- | --- |
-| `lint.gates` | An array of gates to run with `mantis lint`. Only `comments` is available. |
+| `lint.profile` | The optional `standards` profile enrolls `comments` and `docs`. It adds no template assignments or tracker prefixes. |
+| `lint.gates` | An array of gates to run with `mantis lint`. Run `mantis --help` for the available names. |
 | `comments.trackerKeyPrefixes` | An array of prefixes such as `["TASK"]`. Each prefix starts with a letter and can contain ASCII letters, digits, underscores, and hyphens. |
+| `adrIndex.directory` | The repository-relative directory that holds the records. |
+| `adrIndex.index` | The repository-relative path to the Markdown index. |
+| `copy.inputs` | A nonempty array of patterns for tracked `.md`, `.html`, or `.htm` files. |
+| `copy.maxSentenceWords` | A positive integer word limit. |
+| `cssSize.inputs` | A nonempty array of patterns for tracked `.css` files. |
+| `cssSize.maxLines` | A positive integer line limit. |
+| `docs.templates` | An array of `{ "path": "guide.md", "template": "reference" }` assignments. Assign each path at most once. |
 
 The package exports the editor schema at `@avi2dg/mantis/config.schema.json`.
 
@@ -59,7 +126,7 @@ The package exports the editor schema at `@avi2dg/mantis/config.schema.json`.
 | Exit | Stream | Meaning |
 | --- | --- | --- |
 | 0 | stdout | Help, a pass, or a skip with its reason. |
-| 1 | stdout | Findings with a rule, path, line, and fix. |
+| 1 | stdout | Findings with a rule, path, and fix. The output includes a line when the gate knows one. |
 | 2 | stderr | A refusal with the reason the command could not finish. Lint still writes any findings to stdout. |
 
 ## Package check

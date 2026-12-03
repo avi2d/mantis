@@ -2,26 +2,37 @@
 import { printCommandResult, type CommandResult } from "@avi2dg/mantis-shared";
 import { parseInvocation } from "./arguments";
 import type { Config } from "./config";
-import { gateNames, isGateName, loadGate, type GateName } from "./registry";
+import { gateNames, isGateName, lintProfiles, loadGate, type GateName } from "./registry";
+import { configPath } from "./settings-change";
 import { readSnapshot, regularFile, type Snapshot } from "./snapshot";
 
 async function readConfig(snapshot: Snapshot): Promise<Config> {
-  const entry = snapshot.entries.get("mantis.core.json");
+  const entry = snapshot.entries.get(configPath);
   if (!entry) return {};
   if (!regularFile(entry)) throw new Error("mantis.core.json must be a regular file at HEAD.");
   const { decodeConfig } = await import("./config");
-  const source = snapshot.read(new Map([["mantis.core.json", entry]])).get("mantis.core.json");
+  const source = snapshot.read(new Map([[configPath, entry]])).get(configPath);
   if (source === undefined) throw new Error("Could not read mantis.core.json at HEAD.");
   return decodeConfig(source);
 }
 
 function selectedGates(gate: GateName | undefined, config: Config): readonly GateName[] {
   if (gate !== undefined) return [gate];
-  const enrolled = new Set(config.lint?.gates);
+  const { gates = [], profile } = config.lint ?? {};
+  const enrolled = new Set<GateName>([...gates, ...(profile === undefined ? [] : lintProfiles[profile])]);
   if (enrolled.size === 0) {
-    throw new Error("No lint gates enrolled. Run mantis check <gate> or set lint.gates in mantis.core.json.");
+    throw new Error("No lint gates enrolled. Run mantis check <gate> or set lint.gates or lint.profile in mantis.core.json.");
   }
   return gateNames.filter(isGateName).filter((name) => enrolled.has(name));
+}
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function printablePath(path: string): string {
+  if (!/[\p{C}\p{Zl}\p{Zp}]/u.test(path)) return path;
+  return JSON.stringify(path).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, (char) => "\\u{" + char.codePointAt(0)?.toString(16) + "}");
 }
 
 type RunOutput = { readonly notes: string[]; readonly findings: string[]; readonly refusals: string[] };
@@ -35,8 +46,11 @@ async function runGate(name: GateName, snapshot: Snapshot, config: Config, outpu
       output.notes.push(`${label}: ${result.detail}`);
       return;
     }
-    for (const { path, line, rule, fix } of result.findings) {
-      output.findings.push(`mantis: ${name} [${rule}] ${path}:${line}: ${fix}`);
+    const ordered = [...result.findings].sort((a, b) =>
+      compareText(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0) || compareText(a.rule, b.rule));
+    for (const { path, line, rule, fix } of ordered) {
+      const location = line === undefined ? printablePath(path) : `${printablePath(path)}:${line}`;
+      output.findings.push(`mantis: ${name} [${rule}] ${location}: ${fix}`);
     }
   } catch (error) {
     output.refusals.push(`${label}: ${error instanceof Error ? error.message : "Could not run the gate."}`);
