@@ -232,7 +232,10 @@ If `pixel` is absent, the check does not run and adds no time.
 The check runs every route at a 1280 by 720 viewport and names that size in each finding.
 Baselines are kept per platform under the folder, because font rendering differs by platform.
 A run on Linux reads `pixel/linux`, and a run on macOS reads `pixel/darwin`.
-Each baseline file names its route and viewport, such as `pixel/linux/about@1280x720.png`.
+Each baseline file uses the name `route-<sha256>@1280x720.png`.
+The hash covers the full URL pathname, including a trailing slash, so `/docs/` and `/docs/index` use different files.
+If your baselines use the old file names, rerun the check with `--pixel-update` on each platform you keep.
+Review the new images before removing the old ones.
 A route without a baseline for the current platform fails and names the missing file.
 A page with the same dimensions fails when the measured share exceeds the threshold.
 The finding names the route, the viewport, the threshold, and the measured share.
@@ -371,6 +374,7 @@ The failing fixture names the route, the threshold, the measured score, and the 
 Each fixture also runs with no shift budget, which skips the check.
 For each shift fixture, the check logs the command time difference with the shift check on and off.
 The pixel fixtures cover a page matching its baseline, a page with a changed block, and a route without a baseline.
+They check that `/`, `/index`, `/docs/`, and `/docs/index` keep separate baselines, actual screenshots, and difference images.
 They reject white padding that grows or shrinks either screenshot dimension, including when width and height change in opposite directions.
 The update flag writes the baselines for the current platform and removes stale actual and difference images.
 The normal check creates no baseline folder when baselines are missing and preserves existing baseline bytes when a page changes.
