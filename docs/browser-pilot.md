@@ -55,6 +55,18 @@ Shards take turns receiving routes in plan order.
 For example, with two shards, `--shard=2/2` checks the second, fourth, and sixth routes.
 An empty shard checks that the declared files exist, but does not start Chromium or load hooks.
 
+### Viewport
+
+Browser opens every selected route at 1280 by 720 CSS pixels by default.
+Set the optional `viewport` field to use a different size for all selected routes:
+
+```json
+{ "viewport": { "width": 1440, "height": 900 } }
+```
+
+Both dimensions must be positive safe integers.
+Browser accepts one size per plan and rejects invalid viewport settings with the same error as other invalid plan fields.
+
 ### Keyboard
 
 After axe-core and any repository hook, the keyboard check presses Tab on the same page.
@@ -211,7 +223,7 @@ When both weight and shift are enabled, their settle windows run together.
 A shift finding names the route, the threshold, the measured score, and the elements that moved most.
 The check cannot see shifts after the settle.
 The check cannot see shifts caused by interaction, because it reads before the keyboard walk presses Tab.
-The check runs every route at the browser default viewport, so it cannot see shifts that happen only at other sizes.
+The check cannot see shifts that happen only outside the selected viewport size.
 Browser rejects invalid shift settings with the same error as other invalid plan fields.
 
 ### Pixel
@@ -229,10 +241,10 @@ The comparison uses pixelmatch's default per-pixel color tolerance of 0.1 and ex
 A threshold of 0 permits no differing pixels after those exclusions.
 A change in screenshot width or height fails regardless of the threshold and names both sizes.
 If `pixel` is absent, the check does not run and adds no time.
-The check runs every route at a 1280 by 720 viewport and names that size in each finding.
+Each finding names the selected viewport size.
 Baselines are kept per platform under the folder, because font rendering differs by platform.
 A run on Linux reads `pixel/linux`, and a run on macOS reads `pixel/darwin`.
-Each baseline file uses the name `route-<sha256>@1280x720.png`.
+Each baseline file uses the name `route-<sha256>@<width>x<height>.png`, for example `@1280x720.png` at the default size.
 The hash covers the full URL pathname, including a trailing slash, so `/docs/` and `/docs/index` use different files.
 If your baselines use the old file names, rerun the check with `--pixel-update` on each platform you keep.
 Review the new images before removing the old ones.
@@ -249,7 +261,7 @@ Use the motion check for animation.
 The check captures the resting loaded page only.
 It cannot see hover or focus states.
 It cannot see script animation that paints after the settle, or canvas and video frames that change between runs.
-It runs only the 1280 by 720 viewport, so it cannot see layouts that break at other sizes.
+The check cannot see layouts that break only outside the selected viewport size.
 A repository updates its baselines by running the update flag on each platform it keeps and committing the result.
 Browser rejects invalid pixel settings with the same error as other invalid plan fields.
 
@@ -344,6 +356,9 @@ It runs the installed bin on a clean page and a page with an unnamed button.
 The asset fixtures show that a missing stylesheet fails only with opt-in and passes after the file is restored.
 A hook checks that the stylesheet loads and that no Tab press has reached the page.
 The hook also reports a heading finding.
+The viewport fixture reads the default and declared sizes inside the page.
+An unnamed button triggers an axe finding only at the declared size.
+The fixture also checks that pixel file names and findings use that size.
 A separate hook runs a live scenario in its own context against a caller-owned loopback server.
 The installed command passes when the live heading matches and exits 1 with a hook finding when the scenario throws.
 The keyboard fixtures cover native date and time segments, closed-shadow controls, and animated element and pseudo-element focus rings.
