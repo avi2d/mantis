@@ -8,7 +8,7 @@ export default defineConfig({
     "^packages/core/src/(command|write-schema|oxlint|oxlint-plugins/(bun-test|data-shape|effect-channel|readability))[.]ts$",
     "^packages/shared/src/index[.]ts$",
   ],
-  devOnly: ["^tests/", "^scripts/core-oxlint-fixtures[.]ts$", bundledCore],
+  devOnly: ["^tests/", "^scripts/core-(oxlint|stylelint)-fixtures[.]ts$", bundledCore],
   forbidden: [
     {
       name: "core-only-imports-bundled-dev-dependencies",
