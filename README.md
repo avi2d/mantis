@@ -48,6 +48,7 @@ To run the comments and docs gates together, commit `mantis.core.json` with `{"l
 To run a different set of gates, list their names in `lint.gates`.
 See the [Core command reference](docs/core-command.md) for scope, rules, and exits.
 To select Mantis rules in your own Oxlint config, use the [optional Oxlint preset](docs/core-command.md#native-oxlint-preset).
+To extend Mantis rules in your own Stylelint config, use the [optional Stylelint preset](docs/core-command.md#native-stylelint-preset).
 
 ## Check a built site with Browser
 
