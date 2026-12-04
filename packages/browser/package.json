@@ -1,6 +1,6 @@
 {
   "name": "@avi2dg/mantis-browser",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Checks built sites in headless Chromium.",
   "license": "MIT",
   "repository": {
