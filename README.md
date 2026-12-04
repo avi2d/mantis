@@ -48,6 +48,7 @@ To run the comments and docs gates together, commit `mantis.core.json` with `{"l
 To run a different set of gates, list their names in `lint.gates`.
 See the [Core command reference](docs/core-command.md) for scope, rules, and exits.
 To select Mantis rules in your own Oxlint config, use the [optional Oxlint preset](docs/core-command.md#native-oxlint-preset).
+To report unused exports with Knip, use the [optional Knip preset](docs/core-command.md#native-knip-preset).
 
 ## Check a built site with Browser
 
