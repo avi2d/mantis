@@ -42,8 +42,8 @@ The Git diff, Git command traces, and gate reports distinguish the paths in the 
 | Secrets | Passed. Checks scanned patches and messages for ten commits, including a two-parent merge, with the kit rules. | Passed on the same ten commits with Gitleaks' built-in rules. Core does not load private rules. |
 | Advisories | Deferred. Checks selected `bun.lock` but left the scan to its scheduled run. | Passed. Core compared the two committed lockfiles using OSV-Scanner and the npm advisory database. It reported no new unacknowledged advisories. |
 
-Core does not enroll gates based on a change shape or read a pull request event.
-It reads committed inputs rather than allowing working edits or untracked paths to select work.
+The Core gates in this comparison do not enroll gates based on a change shape or read a pull request event.
+They read committed inputs rather than allowing working edits or untracked paths to select work.
 The pilot did not assign document templates, configure a decision record index, or set a copy budget.
 Manus did not declare a Checks copy policy or frontend syntax policy for this job.
 

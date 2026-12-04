@@ -14,6 +14,21 @@ permissions:
   contents: read
 
 jobs:
+  pr-description:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: pr-description-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - run: git init
+      - name: fetch the public pull request revision
+        run: git fetch --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+      - run: git checkout --detach FETCH_HEAD
+      - uses: ./.github/actions/setup
+      - run: bun run mantis check pr-description
+
   pr-text:
     if: (github.event_name != 'issue_comment' || github.event.issue.pull_request) && (!startsWith(github.event_name, 'pull_request_review') || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
