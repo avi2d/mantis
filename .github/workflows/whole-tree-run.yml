@@ -32,7 +32,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup
-      - run: bunx checks-ci whole-tree gates
+      - run: bash scripts/check-whole-tree-gates.sh reports/whole-tree-run-gates/gates.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: whole-tree-run-gates

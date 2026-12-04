@@ -21,11 +21,17 @@ To install the workspace dependencies:
 
 Mantis owns and edits `.github/workflows/ci.yml`.
 The Checks kit does not generate it.
+The `static` job passes the pull request base as `MANTIS_BASE`.
 The `browser-macos` job runs on pushes to `main` and manual dispatches, not on pull requests.
 
 Run the checks from the workspace root:
 
-- Run `bun run lint` for Oxlint and Checks.
+- Run `bun run lint` for Oxlint, Core, and the remaining Checks rules.
+- Run `bun run lint:core` to run only Core from `packages/core`.
+  Core reads the gate selection from `mantis.core.json` at `HEAD`.
+  Set `MANTIS_BASE` to compare against a base ref.
+  With `MANTIS_BASE` unset, both lint scripts compare against `origin/main` when that ref exists and `HEAD` is not on it, and check the committed tree otherwise.
+  `scripts/lint-base.sh` holds this fallback for Mantis's own lint scripts only, and `bun run mantis lint` without `--base` still checks the committed tree.
 - Run `bun run typecheck` for TypeScript and the Checks Effect diagnostics.
 - Run `bun run test` for the Checks test runner.
 - Run `bun run check:checks-contract` to reproduce the observations about the published Checks package.
