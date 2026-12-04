@@ -259,11 +259,33 @@ export default {
 
 Run `npx --no-install depcruise --config .dependency-cruiser.mjs src` to check the imports in `src`.
 
+## Native Stylelint preset
+
+The optional `@avi2dg/mantis/stylelint` export is a shared Stylelint config.
+It uses built-in rules and requires Stylelint 17.16, with no plugins.
+Install Stylelint in your repository and extend the preset from your `.stylelintrc.json`:
+
+```json
+{
+  "extends": ["@avi2dg/mantis/stylelint"]
+}
+```
+
+| Rule | What it reports |
+| --- | --- |
+| `color-no-invalid-hex` | A hex color with invalid digits or length. |
+| `no-duplicate-selectors` | A selector repeated in the same context. |
+
+Run Stylelint with your own file arguments and ignores.
+To turn off a preset rule, set it to `null` in your config's `rules`.
+The `mantis` command does not run Stylelint.
+
 ## Package check
 
 `bun run check:core-pack` installs the archive in a scratch directory and reports its files, installed npm graph, and config decoder size.
 The check runs the installed `mantis` bin without any preset files or optional peers.
-Separate npm consumers run the installed Oxlint, Knip and dependency-cruiser with their packed presets.
+Separate npm consumers run the installed Oxlint, Stylelint and dependency-cruiser with their packed presets.
+Another npm consumer runs the installed Knip with the packed preset.
 The Linux job runs on pull requests, including docs-only changes.
 The macOS job runs on `main`, not on pull requests.
 The CI `checks` job requires both pack jobs when they run.

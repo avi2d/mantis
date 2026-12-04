@@ -15,6 +15,7 @@ import { knipFixture } from "./core-knip-fixtures";
 import { oxlintFixture } from "./core-oxlint-fixtures";
 import { secretsFixture } from "./core-secrets-fixtures";
 import { standardsFixture } from "./core-standards-fixtures";
+import { stylelintFixture } from "./core-stylelint-fixtures";
 import { suppressionsFixture } from "./core-suppressions-fixtures";
 import { packWorkspacePackage } from "./pack-workspace";
 
@@ -61,6 +62,7 @@ async function inspectArchive() {
     "package/dist/THIRD-PARTY-NOTICES.txt", "package/dist/oxlint.js", "package/dist/oxlint.d.ts",
     "package/dist/knip.js", "package/dist/knip.d.ts",
     ...["bun-test", "data-shape", "effect-channel", "readability"].map((name) => `package/dist/oxlint-plugins/${name}.js`),
+    "package/src/stylelint.json",
     ...templateNames.map((name) => `package/dist/templates/${name}.md`)].sort();
   deepEqual(paths.filter((path) => !chunks.test(path)), fixed, "archive exposes only the bin, schema, presets, templates, notices, and JS chunks");
   const lazy = paths.filter((path) => /^package\/dist\/(?:config|advisories|comments|docs|adr-index|copy|css-size|secrets|suppressions)-/.test(path));
@@ -223,6 +225,7 @@ try {
   await rm(join(installed, "dist/knip.js"));
   await rm(join(installed, "dist/oxlint.js"));
   await rm(join(installed, "dist/oxlint-plugins"), { recursive: true });
+  await rm(join(installed, "src/stylelint.json"));
   for (const fixture of [standardsFixture, templatesFixture, suppressionsFixture, cssSizeFixture, copyFixture, adrIndexFixture, docsFixture, recordPointersFixture, batchFixture, commentsFixture, snapshotFixture, changesFixture, configFixture, historyFixture]) {
     await fixture(await fixtureRepo());
   }
@@ -231,6 +234,7 @@ try {
   await advisoryFixture(scratch, fixtureRepo);
   await oxlintFixture(scratch, archive, run);
   await dependencyCruiserFixture(scratch, archive, run);
+  await stylelintFixture(scratch, archive, run);
   await knipFixture(scratch, archive, run);
 } finally {
   await rm(scratch, { recursive: true, force: true });
