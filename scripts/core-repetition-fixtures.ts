@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { Schema } from "effect";
 import { assertCase, type CaseResult } from "./core-pack-fixtures";
 
-type Run = (args: readonly string[], cwd: string) => Promise<CaseResult>;
+type Run = (args: readonly string[], cwd: string, extraEnv?: Readonly<Record<string, string>>) => Promise<CaseResult>;
 
 const decodeDependencies = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)));
 const configFile = ".jscpd.json";
-const config = { path: ["src"], format: ["typescript"], ignore: ["**/*.generated.ts"], minTokens: 12, minLines: 3, threshold: 0 };
+const config = { path: ["src"], format: ["typescript"], ignore: ["**/*.generated.ts", "**/tmp/**"], minTokens: 12, minLines: 3, threshold: 0 };
 const fragment = [
   "export function total(values: number[]) {",
   "  const present = values.filter(Number.isFinite);",
@@ -70,7 +70,11 @@ function growth(...paths: string[]): CaseResult {
 const noGrowth: CaseResult = { exit: 0, stdout: "mantis: repetition (change): No duplicate growth.\n", stderr: "" };
 
 export async function repetitionFixture(scratch: string, archive: string, run: Run): Promise<void> {
-  const { cwd, git, write, commit, mantis, native } = await installedConsumer(scratch, archive, run);
+  const temporary = join(scratch, "tmp");
+  await mkdir(temporary);
+  const { cwd, git, write, commit, mantis, native } = await installedConsumer(
+    scratch, archive, (args, cwd) => run(args, cwd, { TMPDIR: temporary }),
+  );
   await write(configFile, JSON.stringify(config));
   await write("src/a.ts", fragment);
   await write("src/ignored.generated.ts", fragment);
@@ -83,7 +87,7 @@ export async function repetitionFixture(scratch: string, archive: string, run: R
   await mantis("Core does not compare an untracked copy against the base", range(base), noGrowth);
 
   const duplicated = await commit("src/b.ts");
-  await mantis("Core does not miss the unchanged partner of the new copy", range(base), growth("a.ts", "b.ts"));
+  await mantis("Core does not hide duplicate growth when ignore matches a scratch ancestor", range(base), growth("a.ts", "b.ts"));
   await mantis("Tree scope does not grandfather committed copies", ["check", "repetition"], growth("a.ts", "b.ts"));
   await mantis("Core does not fail on inherited repeated lines despite the native threshold", range(duplicated), noGrowth);
   await write("src/c.ts", fragment);
@@ -100,6 +104,14 @@ export async function repetitionFixture(scratch: string, archive: string, run: R
   await mantis("Core uses the committed native minLines instead of an internal minimum", range(base), noGrowth);
 
   await checkPeerIsolation(cwd, mantis, range(base));
+  for (const key of ["gitignore", "no-gitignore"]) {
+    await write(configFile, JSON.stringify({ ...config, [key]: true }));
+    await commit(configFile);
+    await mantis(`Core does not hide the rejected ${key} config key`, range(base), {
+      exit: 2, stdout: "",
+      stderr: `mantis: repetition (change): Unsupported option "${key}" in ${configFile}. Use jscpd directly for options outside Core's duplicate scan.\n`,
+    });
+  }
 }
 
 async function checkPeerIsolation(

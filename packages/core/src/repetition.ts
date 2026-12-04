@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, posix, relative, sep } from "node:path";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { Result, Schema } from "effect";
 import type { Finding, GateResult } from "./gate-result";
 import { regularFile, type Snapshot } from "./snapshot";
@@ -41,7 +41,7 @@ function readPolicy(snapshot: Snapshot) {
     const name = key.replace(/-([a-z])/gu, (_, letter: string) => letter.toUpperCase());
     if (scanOptions.has(name)) return true;
     if (nativeReportOptions.has(name)) return false;
-    throw new Error(`Unsupported option in ${configFile}. Use jscpd directly for options outside Core's duplicate scan.`);
+    throw new Error(`Unsupported option ${JSON.stringify(key)} in ${configFile}. Use jscpd directly for options outside Core's duplicate scan.`);
   });
   const roots = [...new Set(paths.success.map((root) => posix.normalize(root).replace(/\/$/u, "")))];
   return { roots: roots.length === 0 ? ["."] : roots, settings: JSON.stringify(Object.fromEntries(settings)) };
@@ -94,8 +94,8 @@ function reportedRepetition(
   const ranges = new Map<string, Range[]>();
   for (const { firstFile, secondFile } of report.success.duplicates) {
     for (const { name, start, end } of [firstFile, secondFile]) {
-      const path = relative(tree, name).split(sep).join("/");
-      if (!isAbsolute(name) || !files.has(path) || start > end) throw new Error(problem);
+      const path = relative(tree, resolve(tree, name)).split(sep).join("/");
+      if (!isolatedPath(name) || !files.has(path) || start > end) throw new Error(problem);
       const inFile = ranges.get(path) ?? [];
       inFile.push({ start, end });
       ranges.set(path, inFile);
@@ -122,10 +122,9 @@ async function scan(
     await writeFile(destination, content, { flag: "wx" });
   }
   const output = await mkdtemp(join(scratch, "report-"));
-  const inputs = present.size === 0 ? [tree] : [...present].map((root) => join(tree, root));
   const result = Bun.spawnSync([
     process.execPath, jscpd, "--config", join(scratch, configFile), "--reporters", "json",
-    "--output", output, "--absolute", "--no-gitignore", "--silent", "--no-tips", ...inputs,
+    "--output", output, "--no-gitignore", "--silent", "--no-tips", ".",
   ], { cwd: tree, stdout: "ignore", stderr: "ignore", timeout: 120_000 });
   if (!result.success) throw new Error(`jscpd could not scan ${revision}. Check ${configFile} and the installed jscpd binary.`);
   const report = await Bun.file(join(output, "jscpd-report.json")).text();
