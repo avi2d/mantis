@@ -1,6 +1,6 @@
 import { defineConfig } from "@avi2dg/checks/dependency-cruiser";
 
-const bundledCore = "^packages/core/src/(?:advisories|advisory-report|advisory-settings|comments|comment-settings|config|markdown|html|write-schema|policy-settings|secrets|suppressions)[.]ts$";
+const bundledCore = "^packages/core/src/(?:advisories|advisory-report|advisory-settings|comments|comment-settings|config|markdown|html|write-schema|policy-settings|repetition|secrets|suppressions)[.]ts$";
 
 export default defineConfig({
   orphans: [
@@ -8,7 +8,7 @@ export default defineConfig({
     "^packages/core/src/(command|write-schema|oxlint|oxlint-plugins/(bun-test|data-shape|effect-channel|readability))[.]ts$",
     "^packages/shared/src/index[.]ts$",
   ],
-  devOnly: ["^tests/", "^scripts/core-oxlint-fixtures[.]ts$", bundledCore],
+  devOnly: ["^tests/", "^scripts/core-(?:oxlint|repetition)-fixtures[.]ts$", bundledCore],
   forbidden: [
     {
       name: "core-only-imports-bundled-dev-dependencies",

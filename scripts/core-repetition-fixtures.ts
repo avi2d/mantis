@@ -73,7 +73,7 @@ export async function repetitionFixture(scratch: string, archive: string, run: R
   const temporary = join(scratch, "tmp");
   await mkdir(temporary);
   const { cwd, git, write, commit, mantis, native } = await installedConsumer(
-    scratch, archive, (args, cwd) => run(args, cwd, { TMPDIR: temporary }),
+    scratch, archive, (args, directory) => run(args, directory, { TMPDIR: temporary }),
   );
   await write(configFile, JSON.stringify(config));
   await write("src/a.ts", fragment);
@@ -104,10 +104,16 @@ export async function repetitionFixture(scratch: string, archive: string, run: R
   await mantis("Core uses the committed native minLines instead of an internal minimum", range(base), noGrowth);
 
   await checkPeerIsolation(cwd, mantis, range(base));
+  await checkRejectedKeys({ write, commit, mantis }, range(base));
+}
+
+async function checkRejectedKeys(
+  consumer: Pick<Awaited<ReturnType<typeof installedConsumer>>, "write" | "commit" | "mantis">, args: readonly string[],
+) {
   for (const key of ["gitignore", "no-gitignore", "skipLocal", "skip-local"]) {
-    await write(configFile, JSON.stringify({ ...config, [key]: true }));
-    await commit(configFile);
-    await mantis(`Core does not hide the rejected ${key} config key`, range(base), {
+    await consumer.write(configFile, JSON.stringify({ ...config, [key]: true }));
+    await consumer.commit(configFile);
+    await consumer.mantis(`Core does not hide the rejected ${key} config key`, args, {
       exit: 2, stdout: "",
       stderr: `mantis: repetition (change): Unsupported option "${key}" in ${configFile}. Use jscpd directly for options outside Core's duplicate scan.\n`,
     });
