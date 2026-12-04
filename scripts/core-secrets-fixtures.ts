@@ -3,7 +3,8 @@ import { delimiter, join } from "node:path";
 import { ok } from "node:assert/strict";
 import type { FixtureRepo } from "./core-pack-fixtures";
 
-type RepoFactory = (env?: Readonly<Record<string, string>>) => Promise<FixtureRepo>;
+type FixtureEnv = Readonly<Record<string, string>>;
+type RepoFactory = (env?: FixtureEnv | ((root: string) => FixtureEnv)) => Promise<FixtureRepo>;
 const secrets = ["check", "secrets"] as const;
 const fakeToken = "ghp_" + new Bun.CryptoHasher("sha256").update("mantis synthetic detector fixture").digest("hex").slice(0, 36);
 const report = (path: string, commit?: string) => ({
@@ -106,4 +107,10 @@ export async function secretsFixture(scratch: string, repoFor: RepoFactory): Pro
   const repo = await treeAndPatches(cache, repoFor);
   await mergeResolutions(repo);
   await scannerFailure(scratch, cache, repoFor);
+  const cacheInRepo = await repoFor((root) => ({ XDG_CACHE_HOME: root }));
+  await cacheInRepo.commit({ "source.txt": "clean\n" });
+  await cacheInRepo.check("does not refuse a scanner cache inside a repository rooted at the cache's parent", secrets, {
+    exit: 0, stdout: "mantis: secrets (tree): checked 1 tracked HEAD file only; no checkout edits, untracked files, history, or messages scanned\n",
+    stderr: "",
+  });
 }

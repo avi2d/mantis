@@ -149,8 +149,11 @@ async function checkPublicImports(lazyChunks: readonly string[]) {
   }
 }
 
-async function fixtureRepo(extraEnv: Readonly<Record<string, string>> = {}): Promise<FixtureRepo> {
+type FixtureEnv = Readonly<Record<string, string>>;
+
+async function fixtureRepo(envFor: FixtureEnv | ((root: string) => FixtureEnv) = {}): Promise<FixtureRepo> {
   const project = await mkdtemp(join(consumer, "project-"));
+  const extraEnv = typeof envFor === "function" ? envFor(project) : envFor;
   const git = (...args: string[]) => command([
     "git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
     "-c", "user.name=Pack fixture", "-c", "user.email=pack@example.invalid", ...args,

@@ -135,9 +135,14 @@ If the advisory still applies after the date, Core reports the expired acknowled
 
 On first use, Core downloads and verifies the pinned OSV-Scanner release.
 It verifies the cached binary before reuse.
-By default, OSV-Scanner sends package names and versions to the OSV service.
-To use a local [OSV database](https://google.github.io/osv-scanner/usage/offline-mode/), set `OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY`.
-An unavailable database, an unavailable binary, or a failed scan is a refusal.
+
+OSV-Scanner runs in [offline mode](https://google.github.io/osv-scanner/usage/offline-mode/), so no package names or versions leave the machine.
+Core has OSV-Scanner download the public npm advisory database into the Core cache.
+Before each scan, OSV-Scanner compares the cached database with the published checksum and downloads it again when they differ.
+To scan with your own local OSV database and no download, set `OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY`.
+An unreachable or unusable database, an unavailable binary, or a failed scan is a refusal.
+
+Core keeps the scanners and the database in `$XDG_CACHE_HOME/mantis-core`, or `~/.cache/mantis-core` when `XDG_CACHE_HOME` is not set.
 
 ## Config
 

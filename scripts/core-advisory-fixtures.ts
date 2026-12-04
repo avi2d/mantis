@@ -131,4 +131,14 @@ export async function advisoryFixture(scratch: string, repoFor: RepoFactory): Pr
   await unavailable.check("does not call a scan clean or print diagnostics when the advisory database is unavailable",
     advisories, refuse("advisories (tree): OSV-Scanner could not scan bun.lock. Check the lockfile and OSV database access."));
   equal(await unavailable.git("status", "--porcelain"), "", "scanner failure leaves the checkout and index alone");
+
+  const coreDatabase = { ...env, OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY: "" };
+  const databaseHostOnly = await repoFor({ ...coreDatabase, ...offline, NO_PROXY: "osv-vulnerabilities.storage.googleapis.com" });
+  await databaseHostOnly.commit({ "bun.lock": stubLock("0.0.7") });
+  await databaseHostOnly.check("does not send bun.lock packages to the OSV service when Core downloads the advisory database",
+    advisories, checkFinding);
+  const noDatabaseHost = await repoFor({ ...coreDatabase, ...offline });
+  await noDatabaseHost.commit({ "bun.lock": stubLock("0.0.7") });
+  await noDatabaseHost.check("does not scan with an unverified cached database when the database download is unreachable",
+    advisories, refuse("advisories (tree): OSV-Scanner could not scan bun.lock. Check the lockfile and OSV database access."));
 }

@@ -1,6 +1,6 @@
 import { chmod, lstat, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 type Asset = { readonly name: string; readonly sha256: string };
 type Build = Asset & { readonly member?: Asset };
@@ -19,23 +19,17 @@ async function verified(path: string, asset: Asset): Promise<boolean> {
   return file?.isFile() === true && sha256(await Bun.file(path).bytes()) === asset.sha256;
 }
 
-function cacheDirectory(name: string, sha: string): string {
+export function coreCache(...segments: readonly string[]): string {
   const candidate = process.env.XDG_CACHE_HOME;
   const root = candidate && isAbsolute(candidate) ? candidate : join(homedir(), ".cache");
-  const cache = resolve(root, "mantis-core", name, sha);
-  const fromRepo = relative(process.cwd(), cache);
-  if (fromRepo === "" || (!fromRepo.startsWith(`..${sep}`) && fromRepo !== ".." && !isAbsolute(fromRepo))) {
-    throw new Error("Set XDG_CACHE_HOME to a directory outside the checkout.");
-  }
-
-  return cache;
+  return join(root, "mantis-core", ...segments);
 }
 
 export async function pinnedScanner({ name, release, builds }: Scanner): Promise<string> {
   const platform = `${process.platform}-${process.arch}`;
   const build = builds[platform];
   if (!build) throw new Error(`No pinned ${name} build is available for ${platform}.`);
-  const cache = cacheDirectory(name, build.sha256);
+  const cache = coreCache(name, build.sha256);
   const executable = build.member ?? build;
   const binary = join(cache, executable.name);
   try {

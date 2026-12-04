@@ -5,7 +5,7 @@ import { Result, Schema } from "effect";
 import { advisoryFindings, readOsvReport, type Advisory } from "./advisory-report";
 import { AdvisorySettings } from "./advisory-settings";
 import type { GateResult } from "./gate-result";
-import { pinnedScanner } from "./pinned-scanner";
+import { coreCache, pinnedScanner } from "./pinned-scanner";
 import type { Policies } from "./policy-settings";
 import { previousSetting, settingsChanged } from "./settings-change";
 import { regularFile, type Entry, type Snapshot } from "./snapshot";
@@ -38,20 +38,26 @@ async function stageLock(snapshot: Snapshot, entry: Entry, scratch: string, revi
   }
 }
 
-function runOsv(args: readonly string[], scratch: string) {
+function offlineDatabase() {
+  const configured = process.env.OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY;
+  if (configured) return { flags: [], env: process.env };
+  const env = { ...process.env, OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY: coreCache("osv-database") };
+  return { flags: ["--download-offline-databases"], env };
+}
+
+function runOsv(args: readonly string[], env: Readonly<Record<string, string | undefined>>, scratch: string) {
   try {
-    return Bun.spawnSync([...args], { cwd: scratch, stdout: "pipe", stderr: "pipe", stdin: "ignore", timeout: 90_000 });
+    return Bun.spawnSync([...args], { cwd: scratch, env, stdout: "pipe", stderr: "pipe", stdin: "ignore", timeout: 300_000 });
   } catch {
     throw new Error(scanFailure);
   }
 }
 
 function scan(binary: string, scratch: string, path: string): readonly Advisory[] {
-  const database = process.env.OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY;
-  const flags = database ? ["--offline"] : [];
-  const args = [binary, "scan", "source", ...flags, "--no-resolve", "--all-packages", "--verbosity", "error",
+  const { flags, env } = offlineDatabase();
+  const args = [binary, "scan", "source", "--offline", ...flags, "--no-resolve", "--all-packages", "--verbosity", "error",
     "--config", join(scratch, "osv-scanner.toml"), "--format", "json", "-L", path];
-  const { exitCode, stderr, stdout } = runOsv(args, scratch);
+  const { exitCode, stderr, stdout } = runOsv(args, env, scratch);
   if (exitCode === 128 && stdout.length === 0 && stderr.toString().trim() === "No package sources found, --help for usage information.") {
     return [];
   }
