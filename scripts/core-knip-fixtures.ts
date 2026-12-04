@@ -4,10 +4,12 @@ import { join } from "node:path";
 import { Schema } from "effect";
 import type { CaseResult } from "./core-pack-fixtures";
 
+const exportedSymbol = Schema.Struct({ name: Schema.String, line: Schema.Int });
 const report = Schema.decodeUnknownSync(Schema.Struct({
   issues: Schema.Array(Schema.Struct({
     file: Schema.String,
-    exports: Schema.Array(Schema.Struct({ name: Schema.String, line: Schema.Int })),
+    exports: Schema.Array(exportedSymbol),
+    types: Schema.Array(exportedSymbol),
   })),
 }));
 
@@ -35,8 +37,15 @@ export async function knipFixture(scratch: string, archive: string, run: Run): P
   const dependencies = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.String))(JSON.parse(manifest.stdout));
   deepEqual(Object.keys(dependencies).sort(), ["@avi2dg/mantis", "knip"], "no other tool is a direct dependency");
 
-  await Bun.write(join(cwd, "index.ts"), 'import { used } from "./library";\nconsole.log(used);\n');
-  await Bun.write(join(cwd, "library.ts"), "export const used = 1;\nexport const unused = 2;\n");
+  await Bun.write(join(cwd, "index.ts"), `import { used, type Used } from "./library";
+const value: Used = used;
+console.log(value);
+`);
+  await Bun.write(join(cwd, "library.ts"), `export const used = 1;
+export const unused = 2;
+export type Used = number;
+export type Unused = string;
+`);
   await Bun.write(join(cwd, "orphan.ts"), "export const orphan = 3;\n");
 
   async function lint(name: string) {
@@ -46,12 +55,16 @@ export async function knipFixture(scratch: string, archive: string, run: Run): P
   }
 
   await writeConfig(cwd, ["index.ts"]);
-  const finding = await lint("Knip does not miss the unused export or report the used export or orphan file");
+  const finding = await lint("Knip does not miss an unused symbol or report a used symbol or orphan file");
   equal(finding.exit, 1, finding.stderr);
-  deepEqual(report(JSON.parse(finding.stdout)).issues, [{ file: "library.ts", exports: [{ name: "unused", line: 2 }] }]);
+  deepEqual(report(JSON.parse(finding.stdout)).issues, [{
+    file: "library.ts",
+    exports: [{ name: "unused", line: 2 }],
+    types: [{ name: "Unused", line: 4 }],
+  }]);
 
   await writeConfig(cwd, ["index.ts", "library.ts"]);
-  const pass = await lint("Knip does not flag the unused export after only the native config makes its file an entry");
+  const pass = await lint("Knip does not flag unused symbols after only the native config makes their file an entry");
   equal(pass.exit, 0, pass.stderr);
   deepEqual(report(JSON.parse(pass.stdout)).issues, []);
 
