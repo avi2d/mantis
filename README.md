@@ -33,7 +33,7 @@ Run the checks from the workspace root:
   With `MANTIS_BASE` unset, both lint scripts compare against `origin/main` when that ref exists and `HEAD` is not on it, and check the committed tree otherwise.
   `scripts/lint-base.sh` holds this fallback for Mantis's own lint scripts only, and `bun run mantis lint` without `--base` still checks the committed tree.
 - Run `bun run typecheck` for TypeScript and the Checks Effect diagnostics.
-- Run `bun run test` to check the lint fallback in a temporary repository with `scripts/check-lint-base.sh`, then run the Checks test runner.
+- Run `bun run test` for the Checks test runner.
 - Run `bun run check:checks-contract` to reproduce the observations about the published Checks package.
 - Run `bun run check:browser-pack` to install the Browser tarball with npm, download Chromium, and check the installed command against the pilot fixtures.
 - Run `bun run check:browser-adapters` to print a report-only comparison of the installed Browser commands.

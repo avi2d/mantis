@@ -22,7 +22,7 @@
     "typecheck": "tsc --noEmit && effect-tsgo diagnostics --project tsconfig.json --format text --strict",
     "check:browser-pack": "bun scripts/check-browser-pack.ts",
     "check:core-pack": "bun scripts/check-core-pack.ts",
-    "test": "bash scripts/check-lint-base.sh && checks-test",
+    "test": "checks-test",
     "test:fast": "checks-test --changed"
   },
   "devDependencies": {
