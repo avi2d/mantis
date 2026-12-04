@@ -104,7 +104,7 @@ export async function repetitionFixture(scratch: string, archive: string, run: R
   await mantis("Core uses the committed native minLines instead of an internal minimum", range(base), noGrowth);
 
   await checkPeerIsolation(cwd, mantis, range(base));
-  for (const key of ["gitignore", "no-gitignore"]) {
+  for (const key of ["gitignore", "no-gitignore", "skipLocal", "skip-local"]) {
     await write(configFile, JSON.stringify({ ...config, [key]: true }));
     await commit(configFile);
     await mantis(`Core does not hide the rejected ${key} config key`, range(base), {

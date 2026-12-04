@@ -10,7 +10,7 @@ const scanOptions = new Set([
   "minTokens", "minLines", "maxLines", "maxGapLines", "similarity", "minNodes", "kind", "mode",
   "format", "formats", "ignore", "ignorePattern", "pattern", "maxSize", "workers", "ignoreCase",
   "ignoreIdentifiers", "ignoreLiterals", "ignoreAnnotations", "formatsExts", "formatsNames", "crossFormats",
-  "skipLocal", "skipIsolated",
+  "skipIsolated",
 ]);
 const nativeReportOptions = new Set([
   "reporters", "output", "reportName", "threshold", "exitCode", "noColors", "absolute", "noTips", "silent",
