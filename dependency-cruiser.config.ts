@@ -1,6 +1,6 @@
 import { defineConfig } from "@avi2dg/checks/dependency-cruiser";
 
-const bundledCore = "^packages/core/src/(?:comments|comment-settings|config|markdown|html|write-schema|policy-settings|secrets|suppressions)[.]ts$";
+const bundledCore = "^packages/core/src/(?:advisories|advisory-report|advisory-settings|comments|comment-settings|config|markdown|html|write-schema|policy-settings|secrets|suppressions)[.]ts$";
 
 export default defineConfig({
   orphans: [

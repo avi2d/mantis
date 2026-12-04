@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { AdvisorySettings } from "./advisory-settings";
 import { templateNames } from "./templates";
 
 const RepoPath = Schema.String.check(
@@ -38,6 +39,7 @@ const AdrIndexSettings = Schema.Struct({
 
 export const policyFields = {
   adrIndex: Schema.optionalKey(AdrIndexSettings),
+  advisories: Schema.optionalKey(AdvisorySettings),
   copy: Schema.optionalKey(CopySettings),
   cssSize: Schema.optionalKey(CssSizeSettings),
   docs: Schema.optionalKey(DocsSettings),

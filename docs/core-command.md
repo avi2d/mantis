@@ -117,6 +117,28 @@ On first use, Core downloads and verifies the pinned Gitleaks release.
 It verifies the cached binary before reuse.
 An unavailable binary or a failed scan is a refusal.
 
+## Advisories
+
+Run `mantis check advisories` to scan the committed root `bun.lock`.
+Core refuses a missing lockfile or a lockfile that is not a regular file.
+OSV-Scanner checks the resolved package versions against the OSV database.
+It does not use the repository's OSV ignore policy or run dependency resolution.
+
+Run `mantis check advisories --base <ref>` to report package and advisory ID pairs that are new since the merge base or no longer acknowledged.
+The gate skips a range when neither `bun.lock` nor its acknowledgement policy changed.
+
+To accept an advisory through a specific date, add an entry to `advisories.acknowledgements` in `mantis.core.json`.
+Set `package`, `id`, `expiresOn` in `YYYY-MM-DD` format, and a nonblank `reason`.
+Use one entry per package and advisory ID pair.
+An acknowledgement lasts through the named UTC date.
+If the advisory still applies after the date, Core reports the expired acknowledgement.
+
+On first use, Core downloads and verifies the pinned OSV-Scanner release.
+It verifies the cached binary before reuse.
+By default, OSV-Scanner sends package names and versions to the OSV service.
+To use a local [OSV database](https://google.github.io/osv-scanner/usage/offline-mode/), set `OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY`.
+An unavailable database, an unavailable binary, or a failed scan is a refusal.
+
 ## Config
 
 Core reads optional `mantis.core.json` from `HEAD` in either scope.
@@ -129,6 +151,7 @@ It refuses unknown fields and duplicate gate names.
 | `comments.trackerKeyPrefixes` | An array of prefixes such as `["TASK"]`. Each prefix starts with a letter and can contain ASCII letters, digits, underscores, and hyphens. |
 | `adrIndex.directory` | The repository-relative directory that holds the records. |
 | `adrIndex.index` | The repository-relative path to the Markdown index. |
+| `advisories.acknowledgements` | Package and advisory ID pairs with an expiry date and a reason. |
 | `copy.inputs` | A nonempty array of patterns for tracked `.md`, `.html`, or `.htm` files. |
 | `copy.maxSentenceWords` | A positive integer word limit. |
 | `cssSize.inputs` | A nonempty array of patterns for tracked `.css` files. |

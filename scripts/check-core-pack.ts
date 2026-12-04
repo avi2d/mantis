@@ -6,6 +6,7 @@ import {
   assertCase, batchFixture, changesFixture, commentsFixture, configFixture, historyFixture, recordPointersFixture, snapshotFixture,
   type CaseResult, type FixtureRepo,
 } from "./core-pack-fixtures";
+import { advisoryFixture } from "./core-advisory-fixtures";
 import { adrIndexFixture } from "./core-adr-fixtures";
 import { copyFixture, cssSizeFixture } from "./core-budget-fixtures";
 import { docsFixture, templatesFixture } from "./core-docs-fixtures";
@@ -26,7 +27,7 @@ const consumer = join(scratch, "consumer");
 const installed = join(consumer, "node_modules/@avi2dg/mantis");
 const bin = join(consumer, "node_modules/.bin/mantis");
 const archive = join(scratch, "mantis.tgz");
-const signal = AbortSignal.timeout(120_000);
+const signal = AbortSignal.timeout(300_000);
 const env = {
   ...process.env,
   GIT_CONFIG_GLOBAL: "/dev/null",
@@ -53,14 +54,14 @@ const templateNames = ["adr", "changelog", "explanation", "how-to", "readme", "r
 
 async function inspectArchive() {
   const paths = (await command(["tar", "-tzf", archive], scratch)).split("\n").sort();
-  const chunks = /^package\/dist\/(?:command|config|comments|docs|adr-index|copy|css-size|secrets|suppressions)-[a-z0-9]+\.js$/;
+  const chunks = /^package\/dist\/(?:command|config|advisories|comments|docs|adr-index|copy|css-size|secrets|suppressions)-[a-z0-9]+\.js$/;
   const fixed = ["package/package.json", "package/dist/command.js", "package/dist/config.schema.json",
     "package/dist/THIRD-PARTY-NOTICES.txt", "package/dist/oxlint.js", "package/dist/oxlint.d.ts",
     ...["bun-test", "data-shape", "effect-channel", "readability"].map((name) => `package/dist/oxlint-plugins/${name}.js`),
     ...templateNames.map((name) => `package/dist/templates/${name}.md`)].sort();
   deepEqual(paths.filter((path) => !chunks.test(path)), fixed, "archive exposes only the bin, schema, templates, notices, and JS chunks");
-  const lazy = paths.filter((path) => /^package\/dist\/(?:config|comments|docs|adr-index|copy|css-size|secrets|suppressions)-/.test(path));
-  equal(lazy.length, 8, "the config decoder and each gate ship as lazy chunks");
+  const lazy = paths.filter((path) => /^package\/dist\/(?:config|advisories|comments|docs|adr-index|copy|css-size|secrets|suppressions)-/.test(path));
+  equal(lazy.length, 9, "the config decoder and each gate ship as lazy chunks");
   console.log(`Core archive: ${Bun.file(archive).size} bytes\n${paths.join("\n")}`);
   return lazy.map((path) => path.slice("package/".length));
 }
@@ -140,7 +141,7 @@ async function checkPublicImports(lazyChunks: readonly string[]) {
     assertCase("help does not read Git, decode config, or load the gate", actual, {
       exit: 0,
       stdout: "mantis: usage: mantis check <gate> | mantis lint | mantis --help\n"
-        + "Scope options: [--scope change|tree] [--base <git-ref>]\nGates: adr-index, comments, copy, css-size, docs, secrets, suppressions\n",
+        + "Scope options: [--scope change|tree] [--base <git-ref>]\nGates: adr-index, advisories, comments, copy, css-size, docs, secrets, suppressions\n",
       stderr: "",
     });
   } finally {
@@ -219,6 +220,7 @@ try {
   }
   await checkTruncatedGitOutput();
   await secretsFixture(scratch, fixtureRepo);
+  await advisoryFixture(scratch, fixtureRepo);
   await oxlintFixture(scratch, archive, run);
 } finally {
   await rm(scratch, { recursive: true, force: true });
