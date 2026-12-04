@@ -4,6 +4,7 @@ const registry = {
   copy: () => import("./copy").then(({ checkCopy }) => checkCopy),
   "css-size": () => import("./css-size").then(({ checkCssSize }) => checkCssSize),
   docs: () => import("./docs").then(({ checkDocs }) => checkDocs),
+  secrets: () => import("./secrets").then(({ checkSecrets }) => checkSecrets),
   suppressions: () => import("./suppressions").then(({ checkSuppressions }) => checkSuppressions),
 };
 

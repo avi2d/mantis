@@ -101,6 +101,22 @@ A file renamed in the change is compared with the counts at its old path.
 A missing native file provides no counts.
 If neither snapshot has a native file, the gate skips.
 
+## Secrets
+
+Run `mantis check secrets` to scan tracked HEAD files with Gitleaks.
+Tree scope does not read the index, working edits, untracked files, or commit messages.
+The gate does not follow symlinks or read submodule contents.
+
+Run `mantis check secrets --base <ref>` to scan patches and messages in the commit range, including secrets added and later removed.
+Core scans two-parent merge resolutions and refuses merges with more than two parents.
+Use Git 2.36 or later for change scope.
+
+The gate uses Gitleaks' built-in rules, not repository rules or private packs.
+Findings name the rule and location without including the match.
+On first use, Core downloads and verifies the pinned Gitleaks release.
+It verifies the cached binary before reuse.
+An unavailable binary or a failed scan is a refusal.
+
 ## Config
 
 Core reads optional `mantis.core.json` from `HEAD` in either scope.

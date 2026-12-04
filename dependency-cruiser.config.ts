@@ -1,17 +1,19 @@
 import { defineConfig } from "@avi2dg/checks/dependency-cruiser";
 
+const bundledCore = "^packages/core/src/(?:comments|comment-settings|config|markdown|html|write-schema|policy-settings|secrets|suppressions)[.]ts$";
+
 export default defineConfig({
   orphans: [
     "^packages/browser/src/(command|index)[.]ts$",
     "^packages/core/src/(command|write-schema|oxlint|oxlint-plugins/(bun-test|data-shape|effect-channel|readability))[.]ts$",
     "^packages/shared/src/index[.]ts$",
   ],
-  devOnly: ["^tests/", "^scripts/core-oxlint-fixtures[.]ts$", "^packages/core/src/(?:comments|comment-settings|config|markdown|html|write-schema|policy-settings|suppressions)[.]ts$"],
+  devOnly: ["^tests/", "^scripts/core-oxlint-fixtures[.]ts$", bundledCore],
   forbidden: [
     {
       name: "core-only-imports-bundled-dev-dependencies",
       severity: "error",
-      from: { path: "^packages/core/src/(?:comments|comment-settings|config|markdown|html|write-schema|policy-settings|suppressions)[.]ts$" },
+      from: { path: bundledCore },
       to: {
         dependencyTypes: ["npm-dev"],
         dependencyTypesNot: ["type-only", "aliased-workspace"],
