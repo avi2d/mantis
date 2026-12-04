@@ -101,6 +101,35 @@ A file renamed in the change is compared with the counts at its old path.
 A missing native file provides no counts.
 If neither snapshot has a native file, the gate skips.
 
+## Repetition
+
+Install jscpd 5.4 alongside Core and commit a root `.jscpd.json`.
+Run `mantis check repetition --base <ref>` to report files with more repeated lines than at the merge base.
+Core counts each repeated line once per file and follows Git renames.
+A decrease in one file does not cancel an increase in another.
+Without a base, Core reports every file with repeated lines.
+
+Core uses the jscpd settings at HEAD for both scans.
+Set native scan options such as `path`, `format`, `ignore`, `minLines`, and `minTokens` there.
+
+```json
+{
+  "path": ["src"],
+  "format": ["typescript"],
+  "ignore": ["**/*.d.ts"]
+}
+```
+
+Paths must stay inside the repository.
+A path missing at the merge base contributes no files.
+Core scans committed regular files, not symlinks, submodules, or working edits.
+Use `ignore` in `.jscpd.json` to exclude tracked files.
+Core does not apply `.gitignore`.
+
+Core chooses the JSON reporter and uses growth instead of jscpd's `threshold` or `exitCode`.
+Use the native jscpd command for other modes, such as semantic scans, history, or saved baselines.
+Other Core gates do not need jscpd.
+
 ## Secrets
 
 Run `mantis check secrets` to scan tracked HEAD files with Gitleaks.
@@ -223,6 +252,7 @@ You do not need to install Effect, Astro, or a test runner to use them.
 `bun run check:core-pack` installs the archive in a scratch directory and reports its files, installed npm graph, and config decoder size.
 The check runs the installed `mantis` bin without any preset files or optional peers.
 A separate npm consumer runs the installed Oxlint with the packed preset.
+Another consumer runs native jscpd and the installed `mantis check repetition` against the same duplicate fragments.
 The Linux job runs on pull requests, including docs-only changes.
 The macOS job runs on `main`, not on pull requests.
 The CI `checks` job requires both pack jobs when they run.

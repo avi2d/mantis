@@ -56,9 +56,11 @@
         "typescript": "7.0.2",
       },
       "peerDependencies": {
+        "jscpd": "~5.4.3",
         "oxlint": "~1.95.0",
       },
       "optionalPeers": [
+        "jscpd",
         "oxlint",
       ],
     },
