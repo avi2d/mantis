@@ -74,20 +74,26 @@ export async function dependencyCruiserFixture(scratch: string, archive: string,
     match(external, /no dependency violations found \(3 modules, 1 dependencies cruised\)/u);
   }
 
+  async function checkMissingPreset() {
+    const preset = join(core, "dist/dependency-cruiser.json");
+    await rename(preset, `${preset}.held`);
+    const missing = await cruise("dependency-cruiser does not fall back to an unpacked preset", 1);
+    match(missing, /Cannot find module .*node_modules\/@avi2dg\/mantis\/dist\/dependency-cruiser\.json/u);
+    await rename(tool, `${tool}.held`);
+  }
+
+  async function checkCoreWithoutTool() {
+    await command(["git", "init", "-q"]);
+    await command(["git", "add", "--", "src", config]);
+    await command(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
+      "-c", "user.name=Pack fixture", "-c", "user.email=pack@example.invalid", "commit", "-qm", "Add fixture"]);
+    const comments = await command([join(modules, ".bin/mantis"), "check", "comments"]);
+    console.log(`Core comments does not load the missing native tool or preset: ${comments}`);
+    equal(comments, "mantis: comments (tree): checked 3 files; no findings");
+  }
+
   await checkGraph();
   await checkInstalledPackageCycle();
-
-  const preset = join(core, "dist/dependency-cruiser.json");
-  await rename(preset, `${preset}.held`);
-  const missing = await cruise("dependency-cruiser does not fall back to an unpacked preset", 1);
-  match(missing, /Cannot find module .*node_modules\/@avi2dg\/mantis\/dist\/dependency-cruiser\.json/u);
-  await rename(tool, `${tool}.held`);
-
-  await command(["git", "init", "-q"]);
-  await command(["git", "add", "--", "src", config]);
-  await command(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
-    "-c", "user.name=Pack fixture", "-c", "user.email=pack@example.invalid", "commit", "-qm", "Add fixture"]);
-  const comments = await command([join(modules, ".bin/mantis"), "check", "comments"]);
-  console.log(`Core comments does not load the missing native tool or preset: ${comments}`);
-  equal(comments, "mantis: comments (tree): checked 3 files; no findings");
+  await checkMissingPreset();
+  await checkCoreWithoutTool();
 }

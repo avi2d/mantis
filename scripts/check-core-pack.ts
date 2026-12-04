@@ -236,6 +236,8 @@ try {
   await oxlintFixture(scratch, archive, run);
   await stylelintFixture(scratch, archive, run);
   await knipFixture(scratch, archive, run);
+  await dependencyCruiserFixture(scratch, archive, run);
+  await repetitionFixture(scratch, archive, run);
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }
