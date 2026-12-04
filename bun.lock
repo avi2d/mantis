@@ -57,9 +57,11 @@
       },
       "peerDependencies": {
         "oxlint": "~1.95.0",
+        "stylelint": "~17.16.0",
       },
       "optionalPeers": [
         "oxlint",
+        "stylelint",
       ],
     },
     "packages/shared": {
