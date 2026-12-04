@@ -26,12 +26,14 @@
   },
   "peerDependencies": {
     "dependency-cruiser": "~18.9.0",
+    "jscpd": "~5.4.3",
     "knip": "~6.48.0",
     "oxlint": "~1.95.0",
     "stylelint": "~17.16.0"
   },
   "peerDependenciesMeta": {
     "dependency-cruiser": { "optional": true },
+    "jscpd": { "optional": true },
     "knip": { "optional": true },
     "oxlint": { "optional": true },
     "stylelint": { "optional": true }

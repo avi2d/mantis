@@ -1,0 +1,138 @@
+import { deepEqual, equal, match } from "node:assert/strict";
+import { mkdir, rename } from "node:fs/promises";
+import { join } from "node:path";
+import { Schema } from "effect";
+import { assertCase, type CaseResult } from "./core-pack-fixtures";
+
+type Run = (args: readonly string[], cwd: string, extraEnv?: Readonly<Record<string, string>>) => Promise<CaseResult>;
+
+const decodeDependencies = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)));
+const configFile = ".jscpd.json";
+const config = { path: ["src"], format: ["typescript"], ignore: ["**/*.generated.ts", "**/tmp/**"], minTokens: 12, minLines: 3, threshold: 0 };
+const fragment = [
+  "export function total(values: number[]) {",
+  "  const present = values.filter(Number.isFinite);",
+  "  const sum = present.reduce((left, right) => left + right, 0);",
+  "  const rounded = Math.round(sum * 100) / 100;",
+  "  return { sum, rounded, size: present.length };",
+  "}",
+  "",
+].join("\n");
+
+async function installedConsumer(scratch: string, archive: string, run: Run) {
+  const cwd = join(scratch, "jscpd-consumer");
+  await mkdir(cwd);
+  await Bun.write(join(cwd, "package.json"), '{"private":true}\n');
+
+  async function command(args: readonly string[]) {
+    const result = await run(args, cwd);
+    equal(result.exit, 0, `${args.join(" ")}\n${result.stderr}`);
+    return result.stdout.trim();
+  }
+  await command(["npm", "install", "--no-audit", "--no-fund", "--cache", join(scratch, "peer-npm"), archive, "jscpd@5.4.3"]);
+  const dependencies = decodeDependencies(await command(["npm", "pkg", "get", "dependencies"]));
+  deepEqual(Object.keys(dependencies).sort(), ["@avi2dg/mantis", "jscpd"]);
+
+  const git = (...args: string[]) => command(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
+    "-c", "user.name=Pack fixture", "-c", "user.email=pack@example.invalid", ...args]);
+  await git("init", "-q");
+  const write = (path: string, text: string) => Bun.write(join(cwd, path), text);
+  return {
+    cwd, git, write,
+    async commit(this: void, ...paths: string[]) {
+      await git("add", "--", ...paths);
+      await git("commit", "-qm", "Add fixture");
+      return git("rev-parse", "HEAD");
+    },
+    async mantis(this: void, name: string, args: readonly string[], expected: CaseResult) {
+      assertCase(name, await run([join(cwd, "node_modules/.bin/mantis"), ...args], cwd), expected);
+    },
+    async native(this: void, name: string, exit: 0 | 1) {
+      const result = await run([join(cwd, "node_modules/.bin/jscpd"), "--config", configFile, "--no-colors"], cwd);
+      console.log(`${name}: exit=${result.exit}\n${result.stdout}${result.stderr}`);
+      equal(result.exit, exit, name);
+      if (exit === 1) {
+        match(result.stdout, /\ba\.ts \[1:1 - 6:2\]/u);
+        match(result.stdout, /\bb\.ts \[1:1 - 6:2\]/u);
+      }
+    },
+  };
+}
+
+function growth(...paths: string[]): CaseResult {
+  return {
+    exit: 1, stderr: "",
+    stdout: paths.map((path) =>
+      `mantis: repetition [duplicate-growth] src/${path}:1: Repeated lines rose from 0 to 6. Remove the repeated code.\n`).join(""),
+  };
+}
+
+const noGrowth: CaseResult = { exit: 0, stdout: "mantis: repetition (change): No duplicate growth.\n", stderr: "" };
+
+export async function repetitionFixture(scratch: string, archive: string, run: Run): Promise<void> {
+  const temporary = join(scratch, "tmp");
+  await mkdir(temporary);
+  const { cwd, git, write, commit, mantis, native } = await installedConsumer(
+    scratch, archive, (args, directory) => run(args, directory, { TMPDIR: temporary }),
+  );
+  await write(configFile, JSON.stringify(config));
+  await write("src/a.ts", fragment);
+  await write("src/ignored.generated.ts", fragment);
+  const base = await commit(configFile, "src");
+
+  await native("Native jscpd does not report the identical generated file excluded by ignore", 0);
+  const range = (ref: string) => ["check", "repetition", "--base", ref];
+  await write("src/b.ts", fragment);
+  await native("Native jscpd fails at threshold zero and identifies both six-line fragments", 1);
+  await mantis("Core does not compare an untracked copy against the base", range(base), noGrowth);
+
+  const duplicated = await commit("src/b.ts");
+  await mantis("Core does not hide duplicate growth when ignore matches a scratch ancestor", range(base), growth("a.ts", "b.ts"));
+  await mantis("Tree scope does not grandfather committed copies", ["check", "repetition"], growth("a.ts", "b.ts"));
+  await mantis("Core does not fail on inherited repeated lines despite the native threshold", range(duplicated), noGrowth);
+  await write("src/c.ts", fragment);
+  const triplicated = await commit("src/c.ts");
+  await mantis("A third copy does not count the same lines twice in earlier files", range(duplicated), growth("c.ts"));
+  await git("mv", "src/c.ts", "src/renamed.ts");
+  await git("commit", "-qm", "Rename a copy");
+  await mantis("Core does not treat a tracked rename as new duplicate lines", range(triplicated), noGrowth);
+
+  await write(configFile, JSON.stringify({ ...config, minLines: 20 }));
+  await native("Native jscpd does not report six-line copies when only minLines is raised", 0);
+  await mantis("Core does not use a working edit to the native configuration", range(base), growth("a.ts", "b.ts", "renamed.ts"));
+  await commit(configFile);
+  await mantis("Core uses the committed native minLines instead of an internal minimum", range(base), noGrowth);
+
+  await checkPeerIsolation(cwd, mantis, range(base));
+  await checkRejectedKeys({ write, commit, mantis }, range(base));
+}
+
+async function checkRejectedKeys(
+  consumer: Pick<Awaited<ReturnType<typeof installedConsumer>>, "write" | "commit" | "mantis">, args: readonly string[],
+) {
+  for (const key of ["gitignore", "no-gitignore", "skipLocal", "skip-local"]) {
+    await consumer.write(configFile, JSON.stringify({ ...config, [key]: true }));
+    await consumer.commit(configFile);
+    await consumer.mantis(`Core does not hide the rejected ${key} config key`, args, {
+      exit: 2, stdout: "",
+      stderr: `mantis: repetition (change): Unsupported option "${key}" in ${configFile}. Use jscpd directly for options outside Core's duplicate scan.\n`,
+    });
+  }
+}
+
+async function checkPeerIsolation(
+  cwd: string, mantis: Awaited<ReturnType<typeof installedConsumer>>["mantis"], args: readonly string[],
+) {
+  const peer = join(cwd, "node_modules/jscpd");
+  await rename(peer, `${peer}.held`);
+  try {
+    await mantis("Comments does not load jscpd when the installed peer is unavailable", ["check", "comments"], {
+      exit: 0, stdout: "mantis: comments (tree): checked 4 files; no findings\n", stderr: "",
+    });
+    await mantis("Repetition does not fall back to an unpacked jscpd outside the consumer", args, {
+      exit: 2, stdout: "", stderr: "mantis: repetition (change): Install jscpd 5.4 in the same project as Core.\n",
+    });
+  } finally {
+    await rename(`${peer}.held`, peer);
+  }
+}
