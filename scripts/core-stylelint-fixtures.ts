@@ -24,6 +24,8 @@ async function installStylelint(cwd: string, archive: string, cache: string, run
     "installing the Stylelint preset does not pull in other Core peers");
   await rejects(lstat(join(cwd, "node_modules/oxlint")), { code: "ENOENT" },
     "installing the Stylelint preset does not install oxlint");
+  await rejects(lstat(join(cwd, "node_modules/knip")), { code: "ENOENT" },
+    "installing the Stylelint preset does not install knip");
 }
 
 export async function stylelintFixture(scratch: string, archive: string, run: Run): Promise<void> {

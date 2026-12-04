@@ -173,6 +173,26 @@ The package exports the editor schema at `@avi2dg/mantis/config.schema.json`.
 | 1 | stdout | Findings with a rule, path, and fix. The output includes a line when the gate knows one. |
 | 2 | stderr | A refusal with the reason the command could not finish. Lint still writes any findings to stdout. |
 
+## Native Knip preset
+
+The optional `@avi2dg/mantis/knip` export provides `unusedSymbols`.
+The preset reports unused exports and unused exported types.
+Install Knip 6.48 in your repository and run `npx --no-install knip`.
+The `mantis` command does not run Knip.
+
+Spread the preset into `knip.config.ts`.
+Use Knip's [native configuration](https://knip.dev/reference/configuration) to choose the entry points and project files.
+
+```ts
+import { unusedSymbols } from "@avi2dg/mantis/knip";
+
+export default {
+  ...unusedSymbols,
+  entry: ["src/index.ts"],
+  project: ["src/**/*.ts"],
+};
+```
+
 ## Native Oxlint preset
 
 The optional `@avi2dg/mantis/oxlint` export builds an Oxlint config.
@@ -244,6 +264,7 @@ The `mantis` command does not run Stylelint.
 `bun run check:core-pack` installs the archive in a scratch directory and reports its files, installed npm graph, and config decoder size.
 The check runs the installed `mantis` bin without any preset files or optional peers.
 Separate npm consumers run the installed Oxlint and Stylelint with their packed presets.
+Another npm consumer runs the installed Knip with the packed preset.
 The Linux job runs on pull requests, including docs-only changes.
 The macOS job runs on `main`, not on pull requests.
 The CI `checks` job requires both pack jobs when they run.

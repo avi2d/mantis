@@ -30,6 +30,8 @@ async function installOxlint(cwd: string, archive: string, cache: string, run: R
     ["@avi2dg/mantis", "oxlint"]);
   await rejects(lstat(join(cwd, "node_modules/stylelint")), { code: "ENOENT" },
     "installing the Oxlint preset does not install stylelint");
+  await rejects(lstat(join(cwd, "node_modules/knip")), { code: "ENOENT" },
+    "installing the Oxlint preset does not install knip");
 }
 
 function lintSelected(cwd: string, run: Run, name: string) {
