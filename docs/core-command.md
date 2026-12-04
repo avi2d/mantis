@@ -218,11 +218,31 @@ export default defineConfig({
 The plugins inspect syntax.
 You do not need to install Effect, Astro, or a test runner to use them.
 
+## Native dependency-cruiser preset
+
+The optional `@avi2dg/mantis/dependency-cruiser` export is a native dependency-cruiser config.
+It reports an error named `no-circular` when imports form a cycle.
+Install dependency-cruiser 18.9 and run its CLI with your own paths and config.
+The `mantis` command does not run dependency-cruiser.
+
+In `.dependency-cruiser.mjs`, import the preset and export your config:
+
+```js
+import preset from "@avi2dg/mantis/dependency-cruiser" with { type: "json" };
+
+export default {
+  ...preset,
+  options: { exclude: { path: "^dist/" } },
+};
+```
+
+Run `npx --no-install depcruise --config .dependency-cruiser.mjs src` to check the imports in `src`.
+
 ## Package check
 
 `bun run check:core-pack` installs the archive in a scratch directory and reports its files, installed npm graph, and config decoder size.
 The check runs the installed `mantis` bin without any preset files or optional peers.
-A separate npm consumer runs the installed Oxlint with the packed preset.
+Separate npm consumers run the installed Oxlint and dependency-cruiser with their packed presets.
 The Linux job runs on pull requests, including docs-only changes.
 The macOS job runs on `main`, not on pull requests.
 The CI `checks` job requires both pack jobs when they run.
