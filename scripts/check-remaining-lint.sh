@@ -1,16 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-base=${MANTIS_BASE:-}
-if [[ -z "$base" ]] && git show-ref --verify --quiet refs/remotes/origin/main; then
-  base=refs/remotes/origin/main
-fi
+ancestor=$(bash "$(dirname -- "${BASH_SOURCE[0]}")/lint-base.sh")
 range=(HEAD)
-if [[ -n "$base" ]]; then
-  ancestor=$(git merge-base -- "$base" HEAD)
-  if [[ "$ancestor" != "$(git rev-parse HEAD)" ]]; then
-    range=("$ancestor" HEAD)
-  fi
+if [[ -n "$ancestor" ]]; then
+  range=("$ancestor" HEAD)
 fi
 
 bunx --no-install checks-lint-coverage
