@@ -1,5 +1,5 @@
-import { deepEqual, equal, match } from "node:assert/strict";
-import { mkdir, rename } from "node:fs/promises";
+import { deepEqual, equal, match, rejects } from "node:assert/strict";
+import { lstat, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import type { CaseResult } from "./core-pack-fixtures";
 
@@ -23,7 +23,13 @@ export async function dependencyCruiserFixture(scratch: string, archive: string,
 
   await command(["npm", "install", "--ignore-scripts", "--no-audit", "--no-fund", "--cache", cache, archive, "dependency-cruiser@18.9.0"]);
   const installed = await command(["npm", "ls", "--depth=0", "--parseable", "--cache", cache]);
-  deepEqual(installed.split("\n").sort(), [cwd, core, tool].sort(), "npm does not install another Core peer in the consumer");
+  deepEqual(installed.split("\n").sort(), [cwd, core, tool].sort(), "the consumer has only Core and dependency-cruiser as direct dependencies");
+  await rejects(lstat(join(modules, "knip")), { code: "ENOENT" },
+    "installing the dependency-cruiser preset does not install knip");
+  await rejects(lstat(join(modules, "oxlint")), { code: "ENOENT" },
+    "installing the dependency-cruiser preset does not install oxlint");
+  await rejects(lstat(join(modules, "stylelint")), { code: "ENOENT" },
+    "installing the dependency-cruiser preset does not install stylelint");
 
   async function writeConfig(exportedConfig: string) {
     await Bun.write(join(cwd, config),
