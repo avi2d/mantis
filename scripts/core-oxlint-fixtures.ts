@@ -1,5 +1,5 @@
-import { deepEqual, equal, match } from "node:assert/strict";
-import { mkdir, rename } from "node:fs/promises";
+import { deepEqual, equal, match, rejects } from "node:assert/strict";
+import { lstat, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { Schema } from "effect";
 import type { CaseResult } from "./core-pack-fixtures";
@@ -28,6 +28,8 @@ async function installOxlint(cwd: string, archive: string, cache: string, run: R
   const deps: unknown = JSON.parse(pkg.stdout);
   deepEqual(Object.keys(Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.String))(deps)).sort(),
     ["@avi2dg/mantis", "oxlint"]);
+  await rejects(lstat(join(cwd, "node_modules/stylelint")), { code: "ENOENT" },
+    "installing the Oxlint preset does not install stylelint");
 }
 
 function lintSelected(cwd: string, run: Run, name: string) {

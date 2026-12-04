@@ -1,5 +1,5 @@
-import { deepEqual, equal, match } from "node:assert/strict";
-import { mkdir, rm } from "node:fs/promises";
+import { deepEqual, equal, match, rejects } from "node:assert/strict";
+import { lstat, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { Schema } from "effect";
 import type { CaseResult } from "./core-pack-fixtures";
@@ -22,6 +22,8 @@ async function installStylelint(cwd: string, archive: string, cache: string, run
   deepEqual(graph.stdout.trim().split("\n").sort(),
     [cwd, join(cwd, "node_modules/@avi2dg/mantis"), join(cwd, "node_modules/stylelint")],
     "installing the Stylelint preset does not pull in other Core peers");
+  await rejects(lstat(join(cwd, "node_modules/oxlint")), { code: "ENOENT" },
+    "installing the Stylelint preset does not install oxlint");
 }
 
 export async function stylelintFixture(scratch: string, archive: string, run: Run): Promise<void> {
