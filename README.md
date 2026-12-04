@@ -83,3 +83,4 @@ Neither has a workspace package.
 
 - [Browser pilot acceptance criteria](docs/browser-pilot.md)
 - [Checks browser contract](docs/checks-browser-contract.md)
+- [Core acceptance](docs/core-acceptance.md)
