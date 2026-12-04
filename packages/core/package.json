@@ -8,6 +8,10 @@
   },
   "exports": {
     "./config.schema.json": "./dist/config.schema.json",
+    "./knip": {
+      "types": "./dist/knip.d.ts",
+      "default": "./dist/knip.js"
+    },
     "./oxlint": {
       "types": "./dist/oxlint.d.ts",
       "default": "./dist/oxlint.js"
@@ -16,12 +20,14 @@
   },
   "files": ["dist"],
   "scripts": {
-    "prepack": "bun build src/command.ts --target=bun --splitting --minify --chunk-naming '[name]-[hash].[ext]' --outdir=dist --metafile=dist/bundle.json && bun src/write-schema.ts && bun build src/oxlint.ts src/oxlint-plugins/readability.ts src/oxlint-plugins/effect-channel.ts src/oxlint-plugins/data-shape.ts src/oxlint-plugins/bun-test.ts --target=node --outdir=dist && tsc --ignoreConfig --declaration --emitDeclarationOnly --module nodenext --target esnext --types bun --strict --outDir dist src/oxlint.ts"
+    "prepack": "bun build src/command.ts --target=bun --splitting --minify --chunk-naming '[name]-[hash].[ext]' --outdir=dist --metafile=dist/bundle.json && bun src/write-schema.ts && bun build src/knip.ts src/oxlint.ts src/oxlint-plugins/readability.ts src/oxlint-plugins/effect-channel.ts src/oxlint-plugins/data-shape.ts src/oxlint-plugins/bun-test.ts --target=node --outdir=dist && tsc --ignoreConfig --declaration --emitDeclarationOnly --module nodenext --target esnext --types bun --strict --outDir dist src/knip.ts src/oxlint.ts"
   },
   "peerDependencies": {
+    "knip": "~6.48.0",
     "oxlint": "~1.95.0"
   },
   "peerDependenciesMeta": {
+    "knip": { "optional": true },
     "oxlint": { "optional": true }
   },
   "devDependencies": {
@@ -32,6 +38,7 @@
     "@types/mdast": "4.0.4",
     "effect": "4.1.6",
     "github-slugger": "2.0.0",
+    "knip": "6.48.0",
     "mdast-util-from-markdown": "2.0.2",
     "mdast-util-gfm-table": "2.0.1",
     "micromark-extension-gfm-table": "2.1.2",
