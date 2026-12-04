@@ -59,10 +59,12 @@
       "peerDependencies": {
         "knip": "~6.48.0",
         "oxlint": "~1.95.0",
+        "stylelint": "~17.16.0",
       },
       "optionalPeers": [
         "knip",
         "oxlint",
+        "stylelint",
       ],
     },
     "packages/shared": {

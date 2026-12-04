@@ -16,19 +16,22 @@
       "types": "./dist/oxlint.d.ts",
       "default": "./dist/oxlint.js"
     },
+    "./stylelint": "./src/stylelint.json",
     "./templates/*.md": "./dist/templates/*.md"
   },
-  "files": ["dist"],
+  "files": ["dist", "src/stylelint.json"],
   "scripts": {
     "prepack": "bun build src/command.ts --target=bun --splitting --minify --chunk-naming '[name]-[hash].[ext]' --outdir=dist --metafile=dist/bundle.json && bun src/write-schema.ts && bun build src/knip.ts src/oxlint.ts src/oxlint-plugins/readability.ts src/oxlint-plugins/effect-channel.ts src/oxlint-plugins/data-shape.ts src/oxlint-plugins/bun-test.ts --target=node --outdir=dist && tsc --ignoreConfig --declaration --emitDeclarationOnly --module nodenext --target esnext --types bun --strict --outDir dist src/knip.ts src/oxlint.ts"
   },
   "peerDependencies": {
     "knip": "~6.48.0",
-    "oxlint": "~1.95.0"
+    "oxlint": "~1.95.0",
+    "stylelint": "~17.16.0"
   },
   "peerDependenciesMeta": {
     "knip": { "optional": true },
-    "oxlint": { "optional": true }
+    "oxlint": { "optional": true },
+    "stylelint": { "optional": true }
   },
   "devDependencies": {
     "@avi2dg/mantis-shared": "workspace:*",

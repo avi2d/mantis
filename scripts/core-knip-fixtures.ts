@@ -1,5 +1,5 @@
-import { deepEqual, equal, ok } from "node:assert/strict";
-import { mkdir, rename } from "node:fs/promises";
+import { deepEqual, equal, ok, rejects } from "node:assert/strict";
+import { lstat, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { Schema } from "effect";
 import type { CaseResult } from "./core-pack-fixtures";
@@ -36,6 +36,9 @@ export async function knipFixture(scratch: string, archive: string, run: Run): P
   equal(manifest.exit, 0, manifest.stderr);
   const dependencies = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.String))(JSON.parse(manifest.stdout));
   deepEqual(Object.keys(dependencies).sort(), ["@avi2dg/mantis", "knip"], "no other tool is a direct dependency");
+  for (const peer of ["oxlint", "stylelint"]) {
+    await rejects(lstat(join(cwd, "node_modules", peer)), { code: "ENOENT" }, `installing the Knip preset does not install ${peer}`);
+  }
 
   await Bun.write(join(cwd, "index.ts"), `import { used, type Used } from "./library";
 const value: Used = used;
