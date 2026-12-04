@@ -71,7 +71,7 @@ jobs:
           key: mantis-core-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/core/src/pinned-scanner.ts', 'packages/core/src/secrets.ts', 'packages/core/src/advisories.ts') }}
       - run: bun run lint
         env:
-          MANTIS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          MANTIS_BASE: ${{ github.event.pull_request.base.sha }}
       - run: bun run build
       - run: git diff --exit-code
       - run: bun run typecheck

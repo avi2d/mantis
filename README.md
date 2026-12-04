@@ -21,7 +21,7 @@ To install the workspace dependencies:
 
 Mantis owns and edits `.github/workflows/ci.yml`.
 The Checks kit does not generate it.
-The `static` job passes the pull request base or the previous push commit as `MANTIS_BASE`.
+The `static` job passes the pull request base as `MANTIS_BASE`.
 The `browser-macos` job runs on pushes to `main` and manual dispatches, not on pull requests.
 
 Run the checks from the workspace root:
@@ -32,9 +32,8 @@ Run the checks from the workspace root:
   Set `MANTIS_BASE` to compare against a base ref.
   With `MANTIS_BASE` unset, both lint scripts compare against `origin/main` when that ref exists and `HEAD` is not on it, and check the committed tree otherwise.
   `scripts/lint-base.sh` holds this fallback for Mantis's own lint scripts only, and `bun run mantis lint` without `--base` still checks the committed tree.
-  `scripts/check-lint-base.sh` checks the fallback in a temporary repository.
 - Run `bun run typecheck` for TypeScript and the Checks Effect diagnostics.
-- Run `bun run test` for the Checks test runner.
+- Run `bun run test` to check the lint fallback in a temporary repository with `scripts/check-lint-base.sh`, then run the Checks test runner.
 - Run `bun run check:checks-contract` to reproduce the observations about the published Checks package.
 - Run `bun run check:browser-pack` to install the Browser tarball with npm, download Chromium, and check the installed command against the pilot fixtures.
 - Run `bun run check:browser-adapters` to print a report-only comparison of the installed Browser commands.
