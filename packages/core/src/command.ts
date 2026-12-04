@@ -41,7 +41,7 @@ async function runGate(name: GateName, snapshot: Snapshot, config: Config, outpu
   const label = `mantis: ${name} (${snapshot.scope.kind})`;
   try {
     const check = await loadGate(name);
-    const result = check(snapshot, config);
+    const result = await check(snapshot, config);
     if (result.kind !== "finding") {
       output.notes.push(`${label}: ${result.detail}`);
       return;

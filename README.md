@@ -1,7 +1,7 @@
 # Mantis
 
 Mantis is a Bun workspace for separately installable checks packages for TypeScript repositories.
-Core checks committed files for banned comments, broken Markdown links, and policy violations in declared docs and code.
+Core checks committed files for banned comments, broken Markdown links, policy violations in declared docs and code, secrets, and Bun lockfile advisories.
 Browser runs axe-core, keyboard, contrast, motion, asset, weight, shift, and pixel checks, and optional repository hooks in headless Chromium against declared routes in a built site.
 The release workflow publishes Browser to npm.
 Core and Shared stay private.

@@ -7,12 +7,14 @@ export type Entry = { readonly mode: string; readonly oid: string };
 export type Snapshot = {
   readonly entries: ReadonlyMap<string, Entry>;
   readonly read: (entries: ReadonlyMap<string, Entry>) => ReadonlyMap<string, string>;
+  readonly readBytes: (entries: ReadonlyMap<string, Entry>) => ReadonlyMap<string, Uint8Array>;
   readonly scope:
     | { readonly kind: "tree" }
     | { readonly kind: "change"; readonly before: ReadonlyMap<string, Entry>;
       readonly previous: ReadonlyMap<string, Entry | undefined>;
       readonly renamedFrom: ReadonlyMap<string, string>;
-      readonly changedLines: (before: Entry, after: Entry) => readonly ChangedLines[] };
+      readonly changedLines: (before: Entry, after: Entry) => readonly ChangedLines[];
+      readonly history: () => ReturnType<typeof readHistory> };
 };
 
 export type ChangedLines =
@@ -44,13 +46,13 @@ function gitText(directory: string, args: readonly string[], problem: string): s
   return decode(gitOutput(directory, args, problem), problem);
 }
 
-function readFiles(directory: string, entries: ReadonlyMap<string, Entry>): ReadonlyMap<string, string> {
+function readFiles(directory: string, entries: ReadonlyMap<string, Entry>): ReadonlyMap<string, Uint8Array> {
   if (entries.size === 0) return new Map();
   const problem = "Could not read a committed file.";
   const oids = new Set(Array.from(entries.values(), ({ oid }) => oid));
   const input = new TextEncoder().encode([...oids].join("\n") + "\n");
   const output = gitOutput(directory, ["cat-file", "--batch"], problem, input);
-  const contents = new Map<string, string>();
+  const contents = new Map<string, Uint8Array>();
   let offset = 0;
   for (const oid of oids) {
     const end = output.indexOf(10, offset);
@@ -62,7 +64,7 @@ function readFiles(directory: string, entries: ReadonlyMap<string, Entry>): Read
     const first = end + 1;
     const last = first + size;
     if (!Number.isSafeInteger(size) || last >= output.length || output[last] !== 10) throw new Error(problem);
-    contents.set(oid, decode(output.subarray(first, last), problem));
+    contents.set(oid, output.subarray(first, last));
     offset = last + 1;
   }
   if (offset !== output.length) throw new Error(problem);
@@ -154,14 +156,39 @@ function readChangedLines(directory: string, ancestor: string, head: string) {
   };
 }
 
+function readHistory(directory: string, ancestor: string, head: string) {
+  const problem = "Could not read the committed history.";
+  const range = `${ancestor}..${head}`;
+  const objectFormat = gitText(directory, ["rev-parse", "--show-object-format"], problem).trim();
+  if (objectFormat !== "sha1" && objectFormat !== "sha256") throw new Error(problem);
+  const objects = gitText(directory, ["rev-parse", "--path-format=absolute", "--git-path", "objects"], problem).slice(0, -1);
+  if (!objects.startsWith("/") || /[\p{C}]/u.test(objects)) throw new Error(problem);
+
+  const log = gitText(directory, ["log", "--full-history", "--no-show-signature", "-z", "--format=%H%n%P%n%B", range, "--"], problem);
+  const messages = new Map<string, string>();
+  const merges = new Set<string>();
+  for (const record of nulFields(log)) {
+    const match = /^([a-f\d]{40}|[a-f\d]{64})\n([a-f\d ]*)\n([\s\S]*)$/.exec(record);
+    if (!match) throw new Error(problem);
+    const [, commit, parents, message] = match;
+    const parentCount = parents === "" ? 0 : parents.split(" ").length;
+    if (parentCount > 2) throw new Error("Cannot scan the resolution of a merge with more than two parents.");
+    if (parentCount === 2) merges.add(commit);
+    messages.set(commit, message);
+  }
+  return { range, objects, objectFormat, messages, merges } as const;
+}
+
 export function readSnapshot(directory: string, choice: ScopeChoice): Snapshot {
   const prefix = gitText(directory, ["rev-parse", "--show-prefix"], "Run at the Git repository root with Git available.");
   const inside = gitText(directory, ["rev-parse", "--is-inside-work-tree"], "Could not locate the Git worktree.");
   if (prefix !== "\n" || inside !== "true\n") throw new Error("Run at the Git repository root.");
   const head = gitText(directory, ["rev-parse", "--verify", "HEAD^{commit}"], "HEAD does not resolve to a commit.").trim();
-  const read: Snapshot["read"] = (entries) => readFiles(directory, entries);
+  const readBytes: Snapshot["readBytes"] = (entries) => readFiles(directory, entries);
+  const read: Snapshot["read"] = (entries) => new Map(Array.from(readBytes(entries), ([path, bytes]) =>
+    [path, decode(bytes, "Could not read a committed file.")]));
   if (choice.kind === "tree") {
-    return { entries: readTree(directory, head), read, scope: { kind: "tree" } };
+    return { entries: readTree(directory, head), read, readBytes, scope: { kind: "tree" } };
   }
 
   const base = gitText(directory, ["rev-parse", "--verify", "--end-of-options", `${choice.base}^{commit}`],
@@ -179,10 +206,12 @@ export function readSnapshot(directory: string, choice: ScopeChoice): Snapshot {
   return {
     entries: readTree(directory, head),
     read,
+    readBytes,
     scope: {
       kind: "change",
       before,
       ...readChanges(directory, ancestor, head, before),
+      history: () => readHistory(directory, ancestor, head),
       changedLines(oldEntry, newEntry) {
         changedLines ??= readChangedLines(directory, ancestor, head);
         return changedLines(oldEntry, newEntry);

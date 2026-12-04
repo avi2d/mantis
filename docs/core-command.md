@@ -101,6 +101,49 @@ A file renamed in the change is compared with the counts at its old path.
 A missing native file provides no counts.
 If neither snapshot has a native file, the gate skips.
 
+## Secrets
+
+Run `mantis check secrets` to scan tracked HEAD files with Gitleaks.
+Tree scope does not read the index, working edits, untracked files, or commit messages.
+The gate does not follow symlinks or read submodule contents.
+
+Run `mantis check secrets --base <ref>` to scan patches and messages in the commit range, including secrets added and later removed.
+Core scans two-parent merge resolutions and refuses merges with more than two parents.
+Use Git 2.36 or later for change scope.
+
+The gate uses Gitleaks' built-in rules, not repository rules or private packs.
+Findings name the rule and location without including the match.
+On first use, Core downloads and verifies the pinned Gitleaks release.
+It verifies the cached binary before reuse.
+An unavailable binary or a failed scan is a refusal.
+
+## Advisories
+
+Run `mantis check advisories` to scan the committed root `bun.lock`.
+Core refuses a missing lockfile or a lockfile that is not a regular file.
+OSV-Scanner checks the resolved package versions against the OSV database.
+It does not use the repository's OSV ignore policy or run dependency resolution.
+
+Run `mantis check advisories --base <ref>` to report package and advisory ID pairs that are new since the merge base or no longer acknowledged.
+The gate skips a range when neither `bun.lock` nor its acknowledgement policy changed.
+
+To accept an advisory through a specific date, add an entry to `advisories.acknowledgements` in `mantis.core.json`.
+Set `package`, `id`, `expiresOn` in `YYYY-MM-DD` format, and a nonblank `reason`.
+Use one entry per package and advisory ID pair.
+An acknowledgement lasts through the named UTC date.
+If the advisory still applies after the date, Core reports the expired acknowledgement.
+
+On first use, Core downloads and verifies the pinned OSV-Scanner release.
+It verifies the cached binary before reuse.
+
+OSV-Scanner runs in [offline mode](https://google.github.io/osv-scanner/usage/offline-mode/), so no package names or versions leave the machine.
+Core has OSV-Scanner download the public npm advisory database into the Core cache.
+Before each scan, OSV-Scanner compares the cached database with the published checksum and downloads it again when they differ.
+To scan with your own local OSV database and no download, set `OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY`.
+An unreachable or unusable database, an unavailable binary, or a failed scan is a refusal.
+
+Core keeps the scanners and the database in `$XDG_CACHE_HOME/mantis-core`, or `~/.cache/mantis-core` when `XDG_CACHE_HOME` is not set.
+
 ## Config
 
 Core reads optional `mantis.core.json` from `HEAD` in either scope.
@@ -113,6 +156,7 @@ It refuses unknown fields and duplicate gate names.
 | `comments.trackerKeyPrefixes` | An array of prefixes such as `["TASK"]`. Each prefix starts with a letter and can contain ASCII letters, digits, underscores, and hyphens. |
 | `adrIndex.directory` | The repository-relative directory that holds the records. |
 | `adrIndex.index` | The repository-relative path to the Markdown index. |
+| `advisories.acknowledgements` | Package and advisory ID pairs with an expiry date and a reason. |
 | `copy.inputs` | A nonempty array of patterns for tracked `.md`, `.html`, or `.htm` files. |
 | `copy.maxSentenceWords` | A positive integer word limit. |
 | `cssSize.inputs` | A nonempty array of patterns for tracked `.css` files. |
