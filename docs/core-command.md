@@ -3,19 +3,21 @@ kind: reference
 ---
 # Core command
 
-The `mantis` command runs Core gates from a Git repository root with Bun and Git available.
+The `mantis` command runs Core gates with Bun.
+Gates that check committed files also need Git and a repository root.
 
 ## Commands
 
 | Command | Work |
 | --- | --- |
-| `mantis check <gate>` | Runs only the named gate. |
+| `mantis check <gate>` | Runs only the named gate on committed files. |
+| `mantis check pr-description [body.md]` | Checks the headings in a pull request description. |
 | `mantis lint` | Runs the union of the chosen profile and the gates named in `lint.gates`. Each gate runs once. An empty suite is a refusal. |
 | `mantis --help` | Lists commands and gates without reading Git or config. |
 
 ## Scope
 
-Both check commands accept `--scope tree` or `--scope change` and `--base <ref>`.
+`mantis check <gate>` and `mantis lint` accept `--scope tree` or `--scope change` and `--base <ref>`.
 Flags also accept `--scope=tree` and `--base=<ref>`.
 
 Tree scope reads tracked files at `HEAD`, without staged, unstaged, or untracked changes.
@@ -24,6 +26,28 @@ Core uses tree scope when no base is supplied and refuses a base with explicit t
 Change scope compares `HEAD` with the unique merge base of the base ref and `HEAD`.
 A base alone selects change scope, and explicit change scope requires a base.
 Core refuses unresolved refs, shallow history, unrelated histories, ambiguous merge bases, and unreadable diffs.
+
+## Pull request description
+
+`mantis check pr-description` reads `pull_request.body` from the GitHub event file at `GITHUB_EVENT_PATH`.
+To check a Markdown file instead, pass its path as the argument.
+The check does not read Git or `mantis.core.json`, and `mantis lint` does not run it.
+
+Each heading in the [PR format reference](https://github.com/avi2d/skills/blob/main/library/writing/references/pr-format/SKILL.md) must appear exactly once as a top-level Markdown heading of level two, in the listed order.
+Other headings may appear between the required ones.
+Exit 0 means the headings pass.
+Exit 1 lists missing, duplicate, or out-of-order headings.
+Exit 2 means the check could not read a Markdown file or a valid pull request event.
+A null event body counts as an empty description.
+
+To add the check to GitHub Actions, install the Core tarball in a job with Bun available.
+To make the tarball, install Mantis's workspace dependencies and run `bun pm pack` from Mantis's `packages/core` directory.
+In your repository, run the command below in a workflow that triggers on `pull_request` events of types `opened`, `edited`, `synchronize`, and `reopened`.
+GitHub sets `GITHUB_EVENT_PATH` for the job.
+
+```sh
+bunx --no-install mantis check pr-description
+```
 
 ## Comments
 

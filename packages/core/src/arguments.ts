@@ -2,6 +2,7 @@ import type { ScopeChoice } from "./snapshot";
 
 export type Invocation =
   | { readonly kind: "help" }
+  | { readonly kind: "pr-description"; readonly bodyPath: string | undefined }
   | ({ readonly scope: ScopeChoice } & (
     | { readonly kind: "check"; readonly gate: string }
     | { readonly kind: "lint" }
@@ -40,6 +41,11 @@ export function parseInvocation(args: readonly string[]): Invocation {
   if (command === "check") {
     const [gate, ...flags] = rest;
     if (!gate || gate.startsWith("-")) throw new Error("Name a gate after mantis check.");
+    if (gate === "pr-description") {
+      const bodyPath = flags.at(0);
+      if (flags.length > 1 || bodyPath?.startsWith("-")) throw new Error("Use mantis check pr-description [body.md].");
+      return { kind: "pr-description", bodyPath };
+    }
     return { kind: "check", gate, scope: parseScope(flags) };
   }
   throw new Error("Use mantis check <gate>, mantis lint, or mantis --help.");
