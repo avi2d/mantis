@@ -222,6 +222,7 @@ You do not need to install Effect, Astro, or a test runner to use them.
 
 The optional `@avi2dg/mantis/dependency-cruiser` export is a native dependency-cruiser config.
 It reports an error named `no-circular` when imports form a cycle.
+It does not follow imports into `node_modules`, so a cycle inside an installed package is not reported.
 Install dependency-cruiser 18.9 and run its CLI with your own paths and config.
 The `mantis` command does not run dependency-cruiser.
 
@@ -232,7 +233,7 @@ import preset from "@avi2dg/mantis/dependency-cruiser" with { type: "json" };
 
 export default {
   ...preset,
-  options: { exclude: { path: "^dist/" } },
+  options: { ...preset.options, exclude: { path: "^dist/" } },
 };
 ```
 

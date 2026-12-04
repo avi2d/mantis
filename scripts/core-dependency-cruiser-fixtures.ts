@@ -50,12 +50,26 @@ export async function dependencyCruiserFixture(scratch: string, archive: string,
     match(cyclic, /error no-circular: src\/a\.js →\s+src\/b\.js →\s+src\/a\.js/u);
     match(cyclic, /1 dependency violations \(1 errors, 0 warnings\)/u);
 
-    await writeConfig('{ ...preset, options: { exclude: { path: "^src/b[.]js$" } } }');
+    await writeConfig('{ ...preset, options: { ...preset.options, exclude: { path: "^src/b[.]js$" } } }');
     const excluded = await cruise("dependency-cruiser does not keep cruising the module excluded by native options", 0);
     match(excluded, /no dependency violations found \(1 modules, 0 dependencies cruised\)/u);
   }
 
+  async function checkInstalledPackageCycle() {
+    const cyclicPackage = join(modules, "cycle-fixture");
+    await mkdir(cyclicPackage, { recursive: true });
+    await Bun.write(join(cyclicPackage, "package.json"), '{"name":"cycle-fixture","version":"1.0.0","main":"index.js"}\n');
+    await Bun.write(join(cyclicPackage, "index.js"), 'require("./other.js");\nmodule.exports = 1;\n');
+    await Bun.write(join(cyclicPackage, "other.js"), 'require("./index.js");\n');
+    await writeConfig("preset");
+    await Bun.write(join(cwd, "src/a.js"), 'import "cycle-fixture";\n');
+    await Bun.write(join(cwd, "src/b.js"), "export const value = 1;\n");
+    const external = await cruise("dependency-cruiser does not report a cycle inside an installed package", 0);
+    match(external, /no dependency violations found \(3 modules, 1 dependencies cruised\)/u);
+  }
+
   await checkGraph();
+  await checkInstalledPackageCycle();
 
   const preset = join(core, "dist/dependency-cruiser.json");
   await rename(preset, `${preset}.held`);
