@@ -147,7 +147,10 @@ async function scan(
   scratch: string, jscpd: string, revision: "HEAD" | "merge base",
 ): Promise<ScanReport> {
   const { files, present } = selectedTree(entries, policy.roots);
-  if (files.size === 0) return emptyScan;
+  if (files.size === 0) {
+    if (revision === "HEAD") throw new Error(`No configured paths have regular files at HEAD: ${JSON.stringify(policy.roots)}.`);
+    return emptyScan;
+  }
   const missing = revision === "HEAD" && policy.roots.find((root) => root !== "." && !present.has(root));
   if (missing) {
     throw new Error(`Path ${JSON.stringify(missing)} has no regular files at HEAD (${filterDescription(policy)}).`);

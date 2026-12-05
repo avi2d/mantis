@@ -135,6 +135,13 @@ async function checkCommittedMinLines(
 }
 
 async function checkCoverage({ write, commit, mantis }: FixtureWrites, args: readonly string[]) {
+  await write(configFile, JSON.stringify({ ...config, path: ["missing-a", "missing-b"] }));
+  await commit(configFile);
+  await mantis("Core does not claim jscpd ran when every configured path is missing at HEAD", args, {
+    exit: 2, stdout: "",
+    stderr: 'mantis: repetition (change): No configured paths have regular files at HEAD: ["missing-a","missing-b"].\n',
+  });
+
   await write(configFile, JSON.stringify({ ...config, format: ["rust"] }));
   await commit(configFile);
   await mantis("Core refuses an empty HEAD scan instead of passing a format mismatch", args, {
