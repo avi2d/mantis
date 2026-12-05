@@ -8,6 +8,7 @@
   },
   "exports": {
     "./config.schema.json": "./dist/config.schema.json",
+    "./dependency-cruiser": "./dist/dependency-cruiser.json",
     "./knip": {
       "types": "./dist/knip.d.ts",
       "default": "./dist/knip.js"
@@ -21,15 +22,17 @@
   },
   "files": ["dist", "src/stylelint.json"],
   "scripts": {
-    "prepack": "bun build src/command.ts --target=bun --splitting --minify --chunk-naming '[name]-[hash].[ext]' --outdir=dist --metafile=dist/bundle.json && bun src/write-schema.ts && bun build src/knip.ts src/oxlint.ts src/oxlint-plugins/readability.ts src/oxlint-plugins/effect-channel.ts src/oxlint-plugins/data-shape.ts src/oxlint-plugins/bun-test.ts --target=node --outdir=dist && tsc --ignoreConfig --declaration --emitDeclarationOnly --module nodenext --target esnext --types bun --strict --outDir dist src/knip.ts src/oxlint.ts"
+    "prepack": "bun build src/command.ts --target=bun --splitting --minify --chunk-naming '[name]-[hash].[ext]' --outdir=dist --metafile=dist/bundle.json && bun src/write-schema.ts && bun build src/knip.ts src/oxlint.ts src/oxlint-plugins/readability.ts src/oxlint-plugins/effect-channel.ts src/oxlint-plugins/data-shape.ts src/oxlint-plugins/bun-test.ts --target=node --outdir=dist && tsc --ignoreConfig --declaration --emitDeclarationOnly --module nodenext --target esnext --types bun --strict --outDir dist src/knip.ts src/oxlint.ts && cp src/dependency-cruiser.json dist/"
   },
   "peerDependencies": {
+    "dependency-cruiser": "~18.9.0",
     "jscpd": "~5.4.3",
     "knip": "~6.48.0",
     "oxlint": "~1.95.0",
     "stylelint": "~17.16.0"
   },
   "peerDependenciesMeta": {
+    "dependency-cruiser": { "optional": true },
     "jscpd": { "optional": true },
     "knip": { "optional": true },
     "oxlint": { "optional": true },
