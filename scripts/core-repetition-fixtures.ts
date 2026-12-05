@@ -59,17 +59,25 @@ async function installedConsumer(scratch: string, archive: string, run: Run) {
   };
 }
 
-function growth(matchingFiles: Readonly<Record<string, readonly string[]>>): CaseResult {
+function scanSummary(head: number, base?: number): string {
+  const files = (count: number) => `${count} ${count === 1 ? "file" : "files"} (typescript).`;
+  return `mantis: repetition (${base === undefined ? "tree" : "change"}): HEAD: ${files(head)}`
+    + (base === undefined ? "" : ` Merge base: ${files(base)}`);
+}
+
+function growth(head: number, base: number | undefined, matchingFiles: Readonly<Record<string, readonly string[]>>): CaseResult {
   return {
     exit: 1, stderr: "",
-    stdout: Object.entries(matchingFiles).map(([path, others]) => {
+    stdout: `${scanSummary(head, base)}\n` + Object.entries(matchingFiles).map(([path, others]) => {
       const pairs = others.map((other) => `src/${path}:1-6 matches src/${other}:1-6`).join("; ");
       return `mantis: repetition [duplicate-growth] src/${path}:1: Repeated lines rose from 0 to 6. Remove the repeated code. Matching ranges: ${pairs}.\n`;
     }).join(""),
   };
 }
 
-const noGrowth: CaseResult = { exit: 0, stdout: "mantis: repetition (change): No duplicate growth.\n", stderr: "" };
+function noGrowth(head: number, base: number): CaseResult {
+  return { exit: 0, stdout: `${scanSummary(head, base)} No duplicate growth.\n`, stderr: "" };
+}
 
 export async function repetitionFixture(scratch: string, archive: string, run: Run): Promise<void> {
   const temporary = join(scratch, "tmp");
@@ -86,27 +94,30 @@ export async function repetitionFixture(scratch: string, archive: string, run: R
   const range = (ref: string) => ["check", "repetition", "--base", ref];
   await write("src/b.ts", fragment);
   await native("Native jscpd fails at threshold zero and identifies both six-line fragments", 1);
-  await mantis("Core does not compare an untracked copy against the base", range(base), noGrowth);
+  await mantis("Core does not compare an untracked copy against the base", range(base), noGrowth(1, 1));
 
   const duplicated = await commit("src/b.ts");
-  const twoCopies = growth({ "a.ts": ["b.ts"], "b.ts": ["a.ts"] });
-  await mantis("Core reports both ranges even when ignore matches a scratch ancestor", range(base), twoCopies);
-  await mantis("Tree scope does not grandfather committed copies", ["check", "repetition"], twoCopies);
-  await mantis("Core does not fail on inherited repeated lines despite the native threshold", range(duplicated), noGrowth);
+  const twoCopies = { "a.ts": ["b.ts"], "b.ts": ["a.ts"] };
+  await mantis("Core does not drop either range when ignore matches a scratch ancestor", range(base), growth(2, 1, twoCopies));
+  await mantis("Tree scope does not grandfather committed copies", ["check", "repetition"], growth(2, undefined, twoCopies));
+  await mantis("Core does not fail on inherited repeated lines despite the native threshold", range(duplicated), noGrowth(2, 2));
   await write("src/c.ts", fragment);
   const triplicated = await commit("src/c.ts");
-  await mantis("A third copy does not count the same lines twice in earlier files", range(duplicated), growth({ "c.ts": ["a.ts"] }));
+  await mantis("A third copy does not count the same lines twice in earlier files", range(duplicated), growth(3, 2, { "c.ts": ["a.ts"] }));
   await git("mv", "src/c.ts", "src/renamed.ts");
   await git("commit", "-qm", "Rename a copy");
-  await mantis("Core does not treat a tracked rename as new duplicate lines", range(triplicated), noGrowth);
+  await mantis("Core does not treat a tracked rename as new duplicate lines", range(triplicated), noGrowth(3, 3));
 
   await write(configFile, JSON.stringify({ ...config, minLines: 20 }));
   await native("Native jscpd does not report six-line copies when only minLines is raised", 0);
-  await mantis("Core does not use a working edit to the native configuration", range(base), growth({
+  await mantis("Core does not use a working edit to the native configuration or drop the second pair", range(base), growth(3, 1, {
     "a.ts": ["b.ts", "renamed.ts"], "b.ts": ["a.ts"], "renamed.ts": ["a.ts"],
   }));
   await commit(configFile);
-  await mantis("Core uses the committed native minLines instead of an internal minimum", range(base), noGrowth);
+  await mantis("Core does not pass when the committed minLines excludes every file", range(base), {
+    exit: 2, stdout: "",
+    stderr: 'mantis: repetition (change): jscpd analyzed no files at HEAD (paths: ["src"]; formats: ["typescript"]).\n',
+  });
 
   await checkPeerIsolation(cwd, mantis, range(base));
   await checkRejectedKeys({ write, commit, mantis }, range(base));
@@ -116,6 +127,22 @@ export async function repetitionFixture(scratch: string, archive: string, run: R
   await mantis("Core refuses an empty HEAD scan instead of passing a format mismatch", range(base), {
     exit: 2, stdout: "",
     stderr: 'mantis: repetition (change): jscpd analyzed no files at HEAD (paths: ["src"]; formats: ["rust"]).\n',
+  });
+
+  await write(configFile, JSON.stringify({ ...config, path: ["new-src"], format: ["typescript", "tsx"] }));
+  await write("new-src/a.ts", fragment);
+  await write("new-src/panel.tsx", [
+    "export function Panel({ title }: { title: string }) {",
+    "  return <section className=\"panel\">",
+    "    <h2>{title}</h2>",
+    "    <p>Read the notes</p>",
+    "  </section>;",
+    "}",
+  ].join("\n"));
+  await commit(configFile, "new-src");
+  await mantis("Core does not refuse an absent base path or omit TSX from the summary", range(base), {
+    exit: 0, stdout: "mantis: repetition (change): HEAD: 2 files (tsx, typescript). Merge base: 0 files (no formats). No duplicate growth.\n",
+    stderr: "",
   });
 }
 

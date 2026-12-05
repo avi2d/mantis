@@ -16,4 +16,4 @@ export type Finding = {
 
 export type GateResult =
   | { readonly kind: "pass" | "skip"; readonly detail: string }
-  | { readonly kind: "finding"; readonly findings: readonly Finding[] };
+  | { readonly kind: "finding"; readonly findings: readonly Finding[]; readonly detail?: string };

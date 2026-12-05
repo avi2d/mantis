@@ -132,19 +132,24 @@ Run `mantis check repetition --base <ref>` to report files with more repeated li
 Core counts each repeated line once per file and follows Git renames.
 A decrease in one file does not cancel an increase in another.
 Without a base, Core reports every file with repeated lines.
+Each finding lists both file paths and line ranges for every matching pair in that file.
 
 Core uses the jscpd settings at HEAD for both scans.
 Set native scan options such as `path`, `format`, `ignore`, `minLines`, and `minTokens` there.
+The `typescript` format does not include `.tsx` files.
+List both `typescript` and `tsx` to scan both formats.
 
 ```json
 {
   "path": ["src"],
-  "format": ["typescript"],
+  "format": ["typescript", "tsx"],
   "ignore": ["**/*.d.ts"]
 }
 ```
 
 Paths must stay inside the repository.
+Core reports the file count and formats that jscpd analyzed at HEAD and, in change scope, at the merge base.
+If jscpd analyzes no files at HEAD, Core refuses the scan and shows the path and format filters.
 A path missing at the merge base contributes no files.
 Core scans committed regular files, not symlinks, submodules, or working edits.
 Use `ignore` in `.jscpd.json` to exclude tracked files.

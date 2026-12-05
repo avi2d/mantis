@@ -47,10 +47,8 @@ async function runGate(name: GateName, snapshot: Snapshot, config: Config, outpu
   try {
     const check = await loadGate(name);
     const result = await check(snapshot, config);
-    if (result.kind !== "finding") {
-      output.notes.push(`${label}: ${result.detail}`);
-      return;
-    }
+    if (result.detail !== undefined) output.notes.push(`${label}: ${result.detail}`);
+    if (result.kind !== "finding") return;
     const ordered = [...result.findings].sort((a, b) =>
       compareText(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0) || compareText(a.rule, b.rule));
     for (const { path, line, rule, fix, matches = [] } of ordered) {
