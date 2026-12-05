@@ -113,6 +113,7 @@ export async function repetitionFixture(scratch: string, archive: string, run: R
   await checkRejectedKeys({ write, commit, mantis }, range(base));
   await checkCoverage({ write, commit, mantis }, range(base));
   await checkScannerFailures({ cwd, write, commit, mantis }, range(base));
+  await checkRangeOrdering({ write, commit, mantis }, range(base));
 }
 
 type FixtureWrites = Pick<Awaited<ReturnType<typeof installedConsumer>>, "write" | "commit" | "mantis">;
@@ -129,7 +130,7 @@ async function checkCommittedMinLines(
   await commit(configFile);
   await mantis("Core does not pass when the committed minLines excludes every file", args, {
     exit: 2, stdout: "",
-    stderr: 'mantis: repetition (change): jscpd analyzed no files at HEAD (paths: ["src"]; formats: ["typescript"]).\n',
+    stderr: 'mantis: repetition (change): jscpd analyzed no files at HEAD (paths: ["src"]; formats: ["typescript"]; ignore and size limits also apply).\n',
   });
 }
 
@@ -138,7 +139,21 @@ async function checkCoverage({ write, commit, mantis }: FixtureWrites, args: rea
   await commit(configFile);
   await mantis("Core refuses an empty HEAD scan instead of passing a format mismatch", args, {
     exit: 2, stdout: "",
-    stderr: 'mantis: repetition (change): jscpd analyzed no files at HEAD (paths: ["src"]; formats: ["rust"]).\n',
+    stderr: 'mantis: repetition (change): jscpd analyzed no files at HEAD (paths: ["src"]; formats: ["rust"]; ignore and size limits also apply).\n',
+  });
+
+  await write(configFile, JSON.stringify({ ...config, ignore: ["**/*.ts"] }));
+  await commit(configFile);
+  await mantis("Core does not blame matching path and format filters when ignore excludes every file", args, {
+    exit: 2, stdout: "",
+    stderr: 'mantis: repetition (change): jscpd analyzed no files at HEAD (paths: ["src"]; formats: ["typescript"]; ignore and size limits also apply).\n',
+  });
+
+  await write(configFile, JSON.stringify({ ...config, path: ["src", "missing"] }));
+  await commit(configFile);
+  await mantis("Core does not omit exclusion limits from the missing-root refusal", args, {
+    exit: 2, stdout: "",
+    stderr: 'mantis: repetition (change): Path "missing" has no regular files at HEAD (paths: ["src","missing"]; formats: ["typescript"]; ignore and size limits also apply).\n',
   });
 
   await write(configFile, JSON.stringify({ ...config, path: ["new-src"], format: ["typescript", "tsx"] }));
@@ -194,9 +209,63 @@ if (require("node:fs").existsSync("src/b.ts")) {
       exit: 2, stdout: "",
       stderr: "mantis: repetition (change): jscpd could not scan merge base. Reporter 'json' error: Permission denied (os error 13)\n",
     });
+    const configFailure = `
+console.error("config file " + process.argv[process.argv.indexOf("--config") + 1] + " line 1: invalid minLines");
+process.exit(1);
+`;
+    await write(join(peer, "run-jscpd.js"), configFailure);
+    await mantis("Core does not present scratch config coordinates as committed HEAD coordinates", ["check", "repetition"], {
+      exit: 2, stdout: "",
+      stderr: "mantis: repetition (tree): jscpd could not scan HEAD. Check .jscpd.json and the installed jscpd binary.\n",
+    });
+    await write(join(peer, "run-jscpd.js"), `
+if (require("node:fs").existsSync("src/b.ts")) {
+  require("./native-run-jscpd.js");
+} else {
+  ${configFailure}
+}
+`);
+    await mantis("Core does not present scratch config coordinates as committed merge-base coordinates", args, {
+      exit: 2, stdout: "",
+      stderr: "mantis: repetition (change): jscpd could not scan merge base. Check .jscpd.json and the installed jscpd binary.\n",
+    });
   } finally {
     await rename(native, runner);
   }
+}
+
+async function checkRangeOrdering({ write, commit, mantis }: FixtureWrites, args: readonly string[]) {
+  const counter = [
+    "export class Counter {",
+    "  private value = 0;",
+    "  increment(step: number): void {",
+    "    this.value += step;",
+    "  }",
+    "  current(): number { return this.value; }",
+    "}",
+    "",
+  ].join("\n");
+  const lines = Array<string>(106).fill("");
+  lines.splice(19, 6, ...fragment.trimEnd().split("\n"));
+  lines.splice(99, 7, ...counter.trimEnd().split("\n"));
+  await write(configFile, JSON.stringify({ ...config, path: ["ordered"] }));
+  await write("ordered/a.ts", lines.join("\n"));
+  await write("ordered/b.ts", fragment);
+  await write("ordered/c.ts", counter);
+  await commit(configFile, "ordered");
+  const findings = [
+    "mantis: repetition [duplicate-growth] ordered/a.ts:20: Repeated lines rose from 0 to 13. Remove the repeated code. Matching ranges: ordered/a.ts:20-25 matches ordered/b.ts:1-6; ordered/a.ts:100-106 matches ordered/c.ts:1-7.",
+    "mantis: repetition [duplicate-growth] ordered/b.ts:1: Repeated lines rose from 0 to 6. Remove the repeated code. Matching ranges: ordered/b.ts:1-6 matches ordered/a.ts:20-25.",
+    "mantis: repetition [duplicate-growth] ordered/c.ts:1: Repeated lines rose from 0 to 7. Remove the repeated code. Matching ranges: ordered/c.ts:1-7 matches ordered/a.ts:100-106.",
+    "",
+  ].join("\n");
+  await mantis("Tree findings do not place line 100 before line 20", ["check", "repetition"], {
+    exit: 1, stderr: "", stdout: `${scanSummary(3)}\n${findings}`,
+  });
+  await mantis("Change findings do not place line 100 before line 20", args, {
+    exit: 1, stderr: "",
+    stdout: "mantis: repetition (change): HEAD: 3 files (typescript). Merge base: 0 files (no formats).\n" + findings,
+  });
 }
 
 async function checkRejectedKeys(

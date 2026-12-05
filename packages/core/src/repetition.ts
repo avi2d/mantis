@@ -52,7 +52,7 @@ function readPolicy(snapshot: Snapshot) {
 function filterDescription({ roots, settings }: ReturnType<typeof readPolicy>): string {
   const { format, formats } = settings;
   const filters = format !== undefined && formats !== undefined ? { format, formats } : format ?? formats;
-  return `paths: ${JSON.stringify(roots)}; formats: ${filters === undefined ? "all" : JSON.stringify(filters)}`;
+  return `paths: ${JSON.stringify(roots)}; formats: ${filters === undefined ? "all" : JSON.stringify(filters)}; ignore and size limits also apply`;
 }
 
 function installedJscpd(): string {
@@ -134,15 +134,10 @@ function readReport(source: string, tree: string, files: Snapshot["entries"]): S
 
 const scannerErrorLine = /^(?:Error: --(?:format|kind): |Error: path does not exist: |Reporter 'json' error: |jscpd: (?:no prebuilt binary for this platform: |Platform package |binary not found: ))/u;
 
-function scannerDiagnostic(stderr: Uint8Array, configPath: string): string | undefined {
-  const configPrefix = `config file ${configPath}`;
+function scannerDiagnostic(stderr: Uint8Array): string | undefined {
   for (const line of new TextDecoder().decode(stderr).split(/\r?\n/u)) {
     if (line.length > 512 || /[\p{C}\p{Zl}\p{Zp}]/u.test(line)) continue;
     if (scannerErrorLine.test(line)) return line.replace(/^Error: /u, "");
-    if (line.startsWith(configPrefix)) {
-      const detail = line.slice(configPrefix.length);
-      if (/^ line \d+: /u.test(detail)) return `${configFile}${detail}`;
-    }
   }
   return undefined;
 }
@@ -172,7 +167,7 @@ async function scan(
     "--output", output, "--no-gitignore", "--silent", "--no-tips", "--no-colors", ".",
   ], { cwd: tree, stdout: "ignore", stderr: "pipe", timeout: 120_000 });
   if (!result.success) {
-    const reason = scannerDiagnostic(result.stderr, configPath) ?? `Check ${configFile} and the installed jscpd binary.`;
+    const reason = scannerDiagnostic(result.stderr) ?? `Check ${configFile} and the installed jscpd binary.`;
     throw new Error(`jscpd could not scan ${revision}. ${reason}`);
   }
   const report = await Bun.file(join(output, "jscpd-report.json")).text();

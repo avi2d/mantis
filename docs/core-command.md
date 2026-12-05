@@ -150,6 +150,7 @@ List both `typescript` and `tsx` to scan both formats.
 Paths must stay inside the repository.
 Core reports the file count and formats that jscpd analyzed at HEAD and, in change scope, at the merge base.
 If jscpd analyzes no files at HEAD, Core refuses the scan and shows the path and format filters.
+The refusal also notes that ignore rules and size limits can exclude files.
 A path missing at the merge base contributes no files.
 Core scans committed regular files, not symlinks, submodules, or working edits.
 Use `ignore` in `.jscpd.json` to exclude tracked files.

@@ -53,8 +53,10 @@ async function runGate(name: GateName, snapshot: Snapshot, config: Config, outpu
       compareText(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0) || compareText(a.rule, b.rule));
     for (const { path, line, rule, fix, matches = [] } of ordered) {
       const location = line === undefined ? printablePath(path) : `${printablePath(path)}:${line}`;
-      const pairs = matches.map(([local, other]) => `${printableRange(local)} matches ${printableRange(other)}`);
-      const detail = pairs.length === 0 ? "" : ` Matching ranges: ${pairs.sort(compareText).join("; ")}.`;
+      const pairs = matches.toSorted(([localA, otherA], [localB, otherB]) =>
+        localA.start - localB.start || compareText(otherA.path, otherB.path) || otherA.start - otherB.start)
+        .map(([local, other]) => `${printableRange(local)} matches ${printableRange(other)}`);
+      const detail = pairs.length === 0 ? "" : ` Matching ranges: ${pairs.join("; ")}.`;
       output.findings.push(`mantis: ${name} [${rule}] ${location}: ${fix}${detail}`);
     }
   } catch (error) {
