@@ -110,6 +110,13 @@ export async function repetitionFixture(scratch: string, archive: string, run: R
 
   await checkPeerIsolation(cwd, mantis, range(base));
   await checkRejectedKeys({ write, commit, mantis }, range(base));
+
+  await write(configFile, JSON.stringify({ ...config, format: ["rust"] }));
+  await commit(configFile);
+  await mantis("Core refuses an empty HEAD scan instead of passing a format mismatch", range(base), {
+    exit: 2, stdout: "",
+    stderr: 'mantis: repetition (change): jscpd analyzed no files at HEAD (paths: ["src"]; formats: ["rust"]).\n',
+  });
 }
 
 async function checkRejectedKeys(
