@@ -2,6 +2,7 @@
 import { printCommandResult, type CommandResult } from "@avi2dg/mantis-shared";
 import { parseInvocation } from "./arguments";
 import type { Config } from "./config";
+import type { LineRange } from "./gate-result";
 import { gateNames, isGateName, lintProfiles, loadGate, type GateName } from "./registry";
 import { configPath } from "./settings-change";
 import { readSnapshot, regularFile, type Snapshot } from "./snapshot";
@@ -35,6 +36,10 @@ function printablePath(path: string): string {
   return JSON.stringify(path).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, (char) => "\\u{" + char.codePointAt(0)?.toString(16) + "}");
 }
 
+function printableRange({ path, start, end }: LineRange): string {
+  return `${printablePath(path)}:${start}-${end}`;
+}
+
 type RunOutput = { readonly notes: string[]; readonly findings: string[]; readonly refusals: string[] };
 
 async function runGate(name: GateName, snapshot: Snapshot, config: Config, output: RunOutput): Promise<void> {
@@ -48,9 +53,11 @@ async function runGate(name: GateName, snapshot: Snapshot, config: Config, outpu
     }
     const ordered = [...result.findings].sort((a, b) =>
       compareText(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0) || compareText(a.rule, b.rule));
-    for (const { path, line, rule, fix } of ordered) {
+    for (const { path, line, rule, fix, matches = [] } of ordered) {
       const location = line === undefined ? printablePath(path) : `${printablePath(path)}:${line}`;
-      output.findings.push(`mantis: ${name} [${rule}] ${location}: ${fix}`);
+      const pairs = matches.map(([local, other]) => `${printableRange(local)} matches ${printableRange(other)}`);
+      const detail = pairs.length === 0 ? "" : ` Matching ranges: ${pairs.sort(compareText).join("; ")}.`;
+      output.findings.push(`mantis: ${name} [${rule}] ${location}: ${fix}${detail}`);
     }
   } catch (error) {
     output.refusals.push(`${label}: ${error instanceof Error ? error.message : "Could not run the gate."}`);

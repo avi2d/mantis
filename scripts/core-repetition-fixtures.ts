@@ -59,11 +59,13 @@ async function installedConsumer(scratch: string, archive: string, run: Run) {
   };
 }
 
-function growth(...paths: string[]): CaseResult {
+function growth(matchingFiles: Readonly<Record<string, readonly string[]>>): CaseResult {
   return {
     exit: 1, stderr: "",
-    stdout: paths.map((path) =>
-      `mantis: repetition [duplicate-growth] src/${path}:1: Repeated lines rose from 0 to 6. Remove the repeated code.\n`).join(""),
+    stdout: Object.entries(matchingFiles).map(([path, others]) => {
+      const pairs = others.map((other) => `src/${path}:1-6 matches src/${other}:1-6`).join("; ");
+      return `mantis: repetition [duplicate-growth] src/${path}:1: Repeated lines rose from 0 to 6. Remove the repeated code. Matching ranges: ${pairs}.\n`;
+    }).join(""),
   };
 }
 
@@ -87,23 +89,22 @@ export async function repetitionFixture(scratch: string, archive: string, run: R
   await mantis("Core does not compare an untracked copy against the base", range(base), noGrowth);
 
   const duplicated = await commit("src/b.ts");
-  await mantis("Core does not report duplicate growth without naming both matching ranges", range(base), {
-    exit: 1, stderr: "",
-    stdout: "mantis: repetition [duplicate-growth] src/a.ts:1: Repeated lines rose from 0 to 6. Remove the repeated code. Matching ranges: src/a.ts:1-6 matches src/b.ts:1-6.\n"
-      + "mantis: repetition [duplicate-growth] src/b.ts:1: Repeated lines rose from 0 to 6. Remove the repeated code. Matching ranges: src/b.ts:1-6 matches src/a.ts:1-6.\n",
-  });
-  await mantis("Tree scope does not grandfather committed copies", ["check", "repetition"], growth("a.ts", "b.ts"));
+  const twoCopies = growth({ "a.ts": ["b.ts"], "b.ts": ["a.ts"] });
+  await mantis("Core reports both ranges even when ignore matches a scratch ancestor", range(base), twoCopies);
+  await mantis("Tree scope does not grandfather committed copies", ["check", "repetition"], twoCopies);
   await mantis("Core does not fail on inherited repeated lines despite the native threshold", range(duplicated), noGrowth);
   await write("src/c.ts", fragment);
   const triplicated = await commit("src/c.ts");
-  await mantis("A third copy does not count the same lines twice in earlier files", range(duplicated), growth("c.ts"));
+  await mantis("A third copy does not count the same lines twice in earlier files", range(duplicated), growth({ "c.ts": ["a.ts"] }));
   await git("mv", "src/c.ts", "src/renamed.ts");
   await git("commit", "-qm", "Rename a copy");
   await mantis("Core does not treat a tracked rename as new duplicate lines", range(triplicated), noGrowth);
 
   await write(configFile, JSON.stringify({ ...config, minLines: 20 }));
   await native("Native jscpd does not report six-line copies when only minLines is raised", 0);
-  await mantis("Core does not use a working edit to the native configuration", range(base), growth("a.ts", "b.ts", "renamed.ts"));
+  await mantis("Core does not use a working edit to the native configuration", range(base), growth({
+    "a.ts": ["b.ts", "renamed.ts"], "b.ts": ["a.ts"], "renamed.ts": ["a.ts"],
+  }));
   await commit(configFile);
   await mantis("Core uses the committed native minLines instead of an internal minimum", range(base), noGrowth);
 

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { Result, Schema } from "effect";
-import type { Finding, GateResult } from "./gate-result";
+import type { Finding, GateResult, LineRange, MatchingRanges } from "./gate-result";
 import { regularFile, type Snapshot } from "./snapshot";
 
 const configFile = ".jscpd.json";
@@ -71,10 +71,10 @@ function selectedTree(entries: Snapshot["entries"], roots: readonly string[]) {
   return { files, present };
 }
 
-type Range = { readonly start: number; readonly end: number };
-type Repetition = { readonly line: number; readonly count: number };
+type Repetition = { readonly line: number; readonly count: number; readonly matches: readonly MatchingRanges[] };
 
-function measure(ranges: readonly Range[]): Repetition {
+function measure(matches: readonly MatchingRanges[]): Repetition {
+  const ranges = matches.flatMap(([local, other]) => local.path === other.path ? [local, other] : [local]);
   const ordered = ranges.toSorted((a, b) => a.start - b.start);
   let end = 0;
   let count = 0;
@@ -82,26 +82,35 @@ function measure(ranges: readonly Range[]): Repetition {
     count += Math.max(0, range.end - Math.max(end, range.start - 1));
     end = Math.max(end, range.end);
   }
-  return { line: ordered[0].start, count };
+  return { line: ordered[0].start, count, matches };
+}
+
+function toLineRange({ name, start, end }: typeof fragment.Type, tree: string, files: Snapshot["entries"]): LineRange {
+  const path = relative(tree, resolve(tree, name)).split(sep).join("/");
+  if (!isolatedPath(name) || !files.has(path) || start > end) {
+    throw new Error("Could not read the jscpd duplicate report.");
+  }
+  return { path, start, end };
 }
 
 function reportedRepetition(
   source: string, tree: string, files: Snapshot["entries"],
 ): ReadonlyMap<string, Repetition> {
   const report = decodeReport(source);
-  const problem = "Could not read the jscpd duplicate report.";
-  if (Result.isFailure(report)) throw new Error(problem);
-  const ranges = new Map<string, Range[]>();
-  for (const { firstFile, secondFile } of report.success.duplicates) {
-    for (const { name, start, end } of [firstFile, secondFile]) {
-      const path = relative(tree, resolve(tree, name)).split(sep).join("/");
-      if (!isolatedPath(name) || !files.has(path) || start > end) throw new Error(problem);
-      const inFile = ranges.get(path) ?? [];
-      inFile.push({ start, end });
-      ranges.set(path, inFile);
-    }
+  if (Result.isFailure(report)) throw new Error("Could not read the jscpd duplicate report.");
+  const byFile = new Map<string, MatchingRanges[]>();
+  function addPair(local: LineRange, other: LineRange) {
+    const pairs = byFile.get(local.path) ?? [];
+    pairs.push([local, other]);
+    byFile.set(local.path, pairs);
   }
-  return new Map([...ranges].map(([path, inFile]) => [path, measure(inFile)]));
+  for (const { firstFile, secondFile } of report.success.duplicates) {
+    const first = toLineRange(firstFile, tree, files);
+    const second = toLineRange(secondFile, tree, files);
+    addPair(first, second);
+    if (first.path !== second.path) addPair(second, first);
+  }
+  return new Map([...byFile].map(([path, matches]) => [path, measure(matches)]));
 }
 
 async function scan(
@@ -141,12 +150,12 @@ export async function checkRepetition(snapshot: Snapshot): Promise<GateResult> {
     const scope = snapshot.scope;
     const before = scope.kind === "change" ? await scan(snapshot, scope.before, policy, scratch, jscpd, "merge base") : new Map<string, Repetition>();
     const findings: Finding[] = [];
-    for (const [path, { line, count }] of after) {
+    for (const [path, { line, count, matches }] of after) {
       const prior = scope.kind === "change" ? scope.renamedFrom.get(path) ?? path : path;
       const oldCount = before.get(prior)?.count ?? 0;
       if (count > oldCount) {
         findings.push({
-          path, line, rule: "duplicate-growth",
+          path, line, matches, rule: "duplicate-growth",
           fix: `Repeated lines rose from ${oldCount} to ${count}. Remove the repeated code.`,
         });
       }
