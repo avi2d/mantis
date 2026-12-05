@@ -144,6 +144,13 @@ export async function repetitionFixture(scratch: string, archive: string, run: R
     exit: 0, stdout: "mantis: repetition (change): HEAD: 2 files (tsx, typescript). Merge base: 0 files (no formats). No duplicate growth.\n",
     stderr: "",
   });
+
+  await write(configFile, JSON.stringify({ ...config, format: ["not-a-jscpd-format"] }));
+  await commit(configFile);
+  await mantis("Core does not discard the scanner's invalid-format reason or omit HEAD", range(base), {
+    exit: 2, stdout: "",
+    stderr: "mantis: repetition (change): jscpd could not scan HEAD. --format: 'not-a-jscpd-format' is not a supported format (run with --list to see supported formats)\n",
+  });
 }
 
 async function checkRejectedKeys(
