@@ -9,6 +9,7 @@ import {
 import { advisoryFixture } from "./core-advisory-fixtures";
 import { adrIndexFixture } from "./core-adr-fixtures";
 import { copyFixture, cssSizeFixture } from "./core-budget-fixtures";
+import { dependencyCruiserFixture } from "./core-dependency-cruiser-fixtures";
 import { docsFixture, templatesFixture } from "./core-docs-fixtures";
 import { knipFixture } from "./core-knip-fixtures";
 import { oxlintFixture } from "./core-oxlint-fixtures";
@@ -59,7 +60,7 @@ const templateNames = ["adr", "changelog", "explanation", "how-to", "readme", "r
 async function inspectArchive() {
   const paths = (await command(["tar", "-tzf", archive], scratch)).split("\n").sort();
   const chunks = /^package\/dist\/(?:command|config|advisories|comments|docs|adr-index|copy|css-size|pr-description|repetition|secrets|suppressions)-[a-z0-9]+\.js$/;
-  const fixed = ["package/package.json", "package/dist/command.js", "package/dist/config.schema.json",
+  const fixed = ["package/package.json", "package/dist/command.js", "package/dist/config.schema.json", "package/dist/dependency-cruiser.json",
     "package/dist/THIRD-PARTY-NOTICES.txt", "package/dist/oxlint.js", "package/dist/oxlint.d.ts",
     "package/dist/knip.js", "package/dist/knip.d.ts",
     ...["bun-test", "data-shape", "effect-channel", "readability"].map((name) => `package/dist/oxlint-plugins/${name}.js`),
@@ -223,6 +224,7 @@ try {
   await install();
   await checkPublicImports(lazyChunks);
   await prDescriptionFixture(consumer, (args, extraEnv) => run([bin, ...args], consumer, extraEnv));
+  await rm(join(installed, "dist/dependency-cruiser.json"));
   await rm(join(installed, "dist/knip.js"));
   await rm(join(installed, "dist/oxlint.js"));
   await rm(join(installed, "dist/oxlint-plugins"), { recursive: true });
@@ -234,9 +236,10 @@ try {
   await secretsFixture(scratch, fixtureRepo);
   await advisoryFixture(scratch, fixtureRepo);
   await oxlintFixture(scratch, archive, run);
-  await repetitionFixture(scratch, archive, run);
   await stylelintFixture(scratch, archive, run);
   await knipFixture(scratch, archive, run);
+  await dependencyCruiserFixture(scratch, archive, run);
+  await repetitionFixture(scratch, archive, run);
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }
