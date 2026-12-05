@@ -87,7 +87,11 @@ export async function repetitionFixture(scratch: string, archive: string, run: R
   await mantis("Core does not compare an untracked copy against the base", range(base), noGrowth);
 
   const duplicated = await commit("src/b.ts");
-  await mantis("Core does not hide duplicate growth when ignore matches a scratch ancestor", range(base), growth("a.ts", "b.ts"));
+  await mantis("Core does not report duplicate growth without naming both matching ranges", range(base), {
+    exit: 1, stderr: "",
+    stdout: "mantis: repetition [duplicate-growth] src/a.ts:1: Repeated lines rose from 0 to 6. Remove the repeated code. Matching ranges: src/a.ts:1-6 matches src/b.ts:1-6.\n"
+      + "mantis: repetition [duplicate-growth] src/b.ts:1: Repeated lines rose from 0 to 6. Remove the repeated code. Matching ranges: src/b.ts:1-6 matches src/a.ts:1-6.\n",
+  });
   await mantis("Tree scope does not grandfather committed copies", ["check", "repetition"], growth("a.ts", "b.ts"));
   await mantis("Core does not fail on inherited repeated lines despite the native threshold", range(duplicated), noGrowth);
   await write("src/c.ts", fragment);
