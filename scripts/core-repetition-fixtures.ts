@@ -108,23 +108,35 @@ export async function repetitionFixture(scratch: string, archive: string, run: R
   await git("commit", "-qm", "Rename a copy");
   await mantis("Core does not treat a tracked rename as new duplicate lines", range(triplicated), noGrowth(3, 3));
 
+  await checkCommittedMinLines({ write, commit, mantis, native }, range(base));
+  await checkPeerIsolation(cwd, mantis, range(base));
+  await checkRejectedKeys({ write, commit, mantis }, range(base));
+  await checkCoverage({ write, commit, mantis }, range(base));
+  await checkScannerFailures({ cwd, write, commit, mantis }, range(base));
+}
+
+type FixtureWrites = Pick<Awaited<ReturnType<typeof installedConsumer>>, "write" | "commit" | "mantis">;
+
+async function checkCommittedMinLines(
+  { write, commit, mantis, native }: FixtureWrites & Pick<Awaited<ReturnType<typeof installedConsumer>>, "native">,
+  args: readonly string[],
+) {
   await write(configFile, JSON.stringify({ ...config, minLines: 20 }));
   await native("Native jscpd does not report six-line copies when only minLines is raised", 0);
-  await mantis("Core does not use a working edit to the native configuration or drop the second pair", range(base), growth(3, 1, {
+  await mantis("Core does not use a working edit to the native configuration or drop the second pair", args, growth(3, 1, {
     "a.ts": ["b.ts", "renamed.ts"], "b.ts": ["a.ts"], "renamed.ts": ["a.ts"],
   }));
   await commit(configFile);
-  await mantis("Core does not pass when the committed minLines excludes every file", range(base), {
+  await mantis("Core does not pass when the committed minLines excludes every file", args, {
     exit: 2, stdout: "",
     stderr: 'mantis: repetition (change): jscpd analyzed no files at HEAD (paths: ["src"]; formats: ["typescript"]).\n',
   });
+}
 
-  await checkPeerIsolation(cwd, mantis, range(base));
-  await checkRejectedKeys({ write, commit, mantis }, range(base));
-
+async function checkCoverage({ write, commit, mantis }: FixtureWrites, args: readonly string[]) {
   await write(configFile, JSON.stringify({ ...config, format: ["rust"] }));
   await commit(configFile);
-  await mantis("Core refuses an empty HEAD scan instead of passing a format mismatch", range(base), {
+  await mantis("Core refuses an empty HEAD scan instead of passing a format mismatch", args, {
     exit: 2, stdout: "",
     stderr: 'mantis: repetition (change): jscpd analyzed no files at HEAD (paths: ["src"]; formats: ["rust"]).\n',
   });
@@ -140,21 +152,55 @@ export async function repetitionFixture(scratch: string, archive: string, run: R
     "}",
   ].join("\n"));
   await commit(configFile, "new-src");
-  await mantis("Core does not refuse an absent base path or omit TSX from the summary", range(base), {
+  await mantis("Core does not refuse an absent base path or omit TSX from the summary", args, {
     exit: 0, stdout: "mantis: repetition (change): HEAD: 2 files (tsx, typescript). Merge base: 0 files (no formats). No duplicate growth.\n",
     stderr: "",
   });
+}
 
+async function checkScannerFailures(
+  { cwd, write, commit, mantis }: FixtureWrites & { readonly cwd: string }, args: readonly string[],
+) {
   await write(configFile, JSON.stringify({ ...config, format: ["not-a-jscpd-format"] }));
   await commit(configFile);
-  await mantis("Core does not discard the scanner's invalid-format reason or omit HEAD", range(base), {
+  await mantis("Core does not discard the scanner's invalid-format reason or omit HEAD", args, {
     exit: 2, stdout: "",
     stderr: "mantis: repetition (change): jscpd could not scan HEAD. --format: 'not-a-jscpd-format' is not a supported format (run with --list to see supported formats)\n",
   });
+  await write(configFile, JSON.stringify(config));
+  await commit(configFile);
+  await checkBaseFailure({ cwd, write, mantis }, args);
+}
+
+async function checkBaseFailure(
+  { cwd, write, mantis }: Pick<Awaited<ReturnType<typeof installedConsumer>>, "cwd" | "write" | "mantis">, args: readonly string[],
+) {
+  const peer = "node_modules/jscpd";
+  const runner = join(cwd, peer, "run-jscpd.js");
+  const native = join(cwd, peer, "native-run-jscpd.js");
+  await rename(runner, native);
+  try {
+    await write(join(peer, "run-jscpd.js"), `
+if (require("node:fs").existsSync("src/b.ts")) {
+  require("./native-run-jscpd.js");
+} else {
+  console.error("Error: source fragment on stderr");
+  console.error("Reporter 'json' error: Permission denied (os error 13)");
+  console.log("source fragment on stdout");
+  process.exit(1);
+}
+`);
+    await mantis("Core names the failed merge base without forwarding source fragments", args, {
+      exit: 2, stdout: "",
+      stderr: "mantis: repetition (change): jscpd could not scan merge base. Reporter 'json' error: Permission denied (os error 13)\n",
+    });
+  } finally {
+    await rename(native, runner);
+  }
 }
 
 async function checkRejectedKeys(
-  consumer: Pick<Awaited<ReturnType<typeof installedConsumer>>, "write" | "commit" | "mantis">, args: readonly string[],
+  consumer: FixtureWrites, args: readonly string[],
 ) {
   for (const key of ["gitignore", "no-gitignore", "skipLocal", "skip-local"]) {
     await consumer.write(configFile, JSON.stringify({ ...config, [key]: true }));

@@ -156,6 +156,7 @@ Use `ignore` in `.jscpd.json` to exclude tracked files.
 Core does not apply `.gitignore`.
 
 Core chooses the JSON reporter and uses growth instead of jscpd's `threshold` or `exitCode`.
+If jscpd fails, Core names the snapshot and shows the error when it can do so without printing source code.
 Keys outside Core's scan and report options stop the gate.
 Use the native jscpd command for other modes, such as semantic scans, history, or saved baselines.
 Other Core gates do not need jscpd.

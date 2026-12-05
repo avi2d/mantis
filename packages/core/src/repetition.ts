@@ -132,6 +132,21 @@ function readReport(source: string, tree: string, files: Snapshot["entries"]): S
   };
 }
 
+const scannerErrorLine = /^(?:Error: --(?:format|kind): |Error: path does not exist: |Reporter 'json' error: |jscpd: (?:no prebuilt binary for this platform: |Platform package |binary not found: ))/u;
+
+function scannerDiagnostic(stderr: Uint8Array, configPath: string): string | undefined {
+  const configPrefix = `config file ${configPath}`;
+  for (const line of new TextDecoder().decode(stderr).split(/\r?\n/u)) {
+    if (line.length > 512 || /[\p{C}\p{Zl}\p{Zp}]/u.test(line)) continue;
+    if (scannerErrorLine.test(line)) return line.replace(/^Error: /u, "");
+    if (line.startsWith(configPrefix)) {
+      const detail = line.slice(configPrefix.length);
+      if (/^ line \d+: /u.test(detail)) return `${configFile}${detail}`;
+    }
+  }
+  return undefined;
+}
+
 async function scan(
   snapshot: Snapshot, entries: Snapshot["entries"], policy: ReturnType<typeof readPolicy>,
   scratch: string, jscpd: string, revision: "HEAD" | "merge base",
@@ -151,11 +166,15 @@ async function scan(
     await writeFile(destination, content, { flag: "wx" });
   }
   const output = await mkdtemp(join(scratch, "report-"));
+  const configPath = join(scratch, configFile);
   const result = Bun.spawnSync([
-    process.execPath, jscpd, "--config", join(scratch, configFile), "--reporters", "json",
-    "--output", output, "--no-gitignore", "--silent", "--no-tips", ".",
-  ], { cwd: tree, stdout: "ignore", stderr: "ignore", timeout: 120_000 });
-  if (!result.success) throw new Error(`jscpd could not scan ${revision}. Check ${configFile} and the installed jscpd binary.`);
+    process.execPath, jscpd, "--config", configPath, "--reporters", "json",
+    "--output", output, "--no-gitignore", "--silent", "--no-tips", "--no-colors", ".",
+  ], { cwd: tree, stdout: "ignore", stderr: "pipe", timeout: 120_000 });
+  if (!result.success) {
+    const reason = scannerDiagnostic(result.stderr, configPath) ?? `Check ${configFile} and the installed jscpd binary.`;
+    throw new Error(`jscpd could not scan ${revision}. ${reason}`);
+  }
   const report = await Bun.file(join(output, "jscpd-report.json")).text();
   return readReport(report, tree, files);
 }
