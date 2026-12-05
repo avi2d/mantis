@@ -72,10 +72,15 @@ async function execute(args: readonly string[]): Promise<CommandResult> {
     if (invocation.kind === "help") {
       return {
         kind: "skipped",
-        report: "mantis: usage: mantis check <gate> | mantis lint | mantis --help\n"
+        report: "mantis: usage: mantis check <gate> | mantis check pr-description [body.md] | mantis lint | mantis --help\n"
           + "Scope options: [--scope change|tree] [--base <git-ref>]\n"
           + `Gates: ${gateNames.join(", ")}`,
       };
+    }
+
+    if (invocation.kind === "pr-description") {
+      const { checkPrDescription } = await import("./pr-description");
+      return await checkPrDescription(invocation.bodyPath, process.env.GITHUB_EVENT_PATH);
     }
 
     const gate = invocation.kind === "check" ? invocation.gate : undefined;

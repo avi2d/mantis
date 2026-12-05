@@ -13,6 +13,7 @@ import { dependencyCruiserFixture } from "./core-dependency-cruiser-fixtures";
 import { docsFixture, templatesFixture } from "./core-docs-fixtures";
 import { knipFixture } from "./core-knip-fixtures";
 import { oxlintFixture } from "./core-oxlint-fixtures";
+import { prDescriptionFixture } from "./core-pr-description-fixtures";
 import { repetitionFixture } from "./core-repetition-fixtures";
 import { secretsFixture } from "./core-secrets-fixtures";
 import { standardsFixture } from "./core-standards-fixtures";
@@ -58,7 +59,7 @@ const templateNames = ["adr", "changelog", "explanation", "how-to", "readme", "r
 
 async function inspectArchive() {
   const paths = (await command(["tar", "-tzf", archive], scratch)).split("\n").sort();
-  const chunks = /^package\/dist\/(?:command|config|advisories|comments|docs|adr-index|copy|css-size|repetition|secrets|suppressions)-[a-z0-9]+\.js$/;
+  const chunks = /^package\/dist\/(?:command|config|advisories|comments|docs|adr-index|copy|css-size|pr-description|repetition|secrets|suppressions)-[a-z0-9]+\.js$/;
   const fixed = ["package/package.json", "package/dist/command.js", "package/dist/config.schema.json", "package/dist/dependency-cruiser.json",
     "package/dist/THIRD-PARTY-NOTICES.txt", "package/dist/oxlint.js", "package/dist/oxlint.d.ts",
     "package/dist/knip.js", "package/dist/knip.d.ts",
@@ -66,8 +67,8 @@ async function inspectArchive() {
     "package/src/stylelint.json",
     ...templateNames.map((name) => `package/dist/templates/${name}.md`)].sort();
   deepEqual(paths.filter((path) => !chunks.test(path)), fixed, "archive exposes only the bin, schema, presets, templates, notices, and JS chunks");
-  const lazy = paths.filter((path) => /^package\/dist\/(?:config|advisories|comments|docs|adr-index|copy|css-size|repetition|secrets|suppressions)-/.test(path));
-  equal(lazy.length, 10, "the config decoder and each gate ship as lazy chunks");
+  const lazy = paths.filter((path) => /^package\/dist\/(?:config|advisories|comments|docs|adr-index|copy|css-size|pr-description|repetition|secrets|suppressions)-/.test(path));
+  equal(lazy.length, 11, "the config decoder, each gate, and the PR description check ship as lazy chunks");
   console.log(`Core archive: ${Bun.file(archive).size} bytes\n${paths.join("\n")}`);
   return lazy.map((path) => path.slice("package/".length));
 }
@@ -146,7 +147,7 @@ async function checkPublicImports(lazyChunks: readonly string[]) {
     const actual = await run([bin, "--help"], consumer);
     assertCase("help does not read Git, decode config, or load the gate", actual, {
       exit: 0,
-      stdout: "mantis: usage: mantis check <gate> | mantis lint | mantis --help\n"
+      stdout: "mantis: usage: mantis check <gate> | mantis check pr-description [body.md] | mantis lint | mantis --help\n"
         + "Scope options: [--scope change|tree] [--base <git-ref>]\nGates: adr-index, advisories, comments, copy, css-size, docs, repetition, secrets, suppressions\n",
       stderr: "",
     });
@@ -222,6 +223,7 @@ try {
   const lazyChunks = await inspectArchive();
   await install();
   await checkPublicImports(lazyChunks);
+  await prDescriptionFixture(consumer, (args, extraEnv) => run([bin, ...args], consumer, extraEnv));
   await rm(join(installed, "dist/dependency-cruiser.json"));
   await rm(join(installed, "dist/knip.js"));
   await rm(join(installed, "dist/oxlint.js"));
