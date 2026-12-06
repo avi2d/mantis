@@ -60,6 +60,9 @@ export async function prDescriptionFixture(directory: string, run: Run): Promise
     ["edited.md", findings("Validation record was edited or malformed")],
     ["unclosed.md", findings("expected one closed Validation record")],
     ["missing-author.md", findings('missing heading "Why"')],
+    ["published-mantis-33.md", pass],
+    ["published-orc-553.md", findings('missing heading "Before and After"', 'missing heading "What is out of scope or left"')],
+    ["published-tampered.md", findings("Validation record was edited or malformed")],
   ] as const;
   for (const [file, expected] of sharedCases) {
     assertCase(`shared PR description ${file}`, await run([...command, join(sharedFixtures, file)], {}), expected);

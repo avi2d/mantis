@@ -72,9 +72,9 @@ function validationFindings(content: string, expectedDigest: string, validationC
   const digest = createHash("sha256").update(appendix).digest("hex");
   if (!appendix || digest !== expectedDigest) findings.push("Validation record was edited or malformed");
 
-  const close = validationClose(appendix);
-  if (validationCount !== 1 || !appendix.startsWith("<details>\n<summary>Validation</summary>\n")
-    || close < 0 || /\S/.test(appendix.slice(close))) {
+  const wrapped = appendix.startsWith("<details>\n<summary>Validation</summary>\n");
+  const close = wrapped ? validationClose(appendix) : appendix.length;
+  if (validationCount !== (wrapped ? 1 : 0) || close < 0 || /\S/.test(appendix.slice(close))) {
     findings.push("expected one closed Validation record");
   }
   const attestations = [...appendix.matchAll(/<!-- no-mistakes-pipeline-attestation:v1 (\{[^\n]*\}) -->/g)];
