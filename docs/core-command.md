@@ -28,7 +28,6 @@ Neither download needs a GitHub token.
 
 The release also holds a `.tgz.sha256` file for verifying the downloaded tarball and a `.tgz.provenance.json` file with the source commit and build run.
 The `public-install` job in that run checks the public bytes and runs the installed command in a separate runner.
-The run summary links to the exact tarball it checked.
 
 ### Publish a Core release
 

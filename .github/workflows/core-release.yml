@@ -16,7 +16,6 @@ on:
       - scripts/check-core-release.sh
       - scripts/serve-check-core-release.sh
       - scripts/publish-core-release.sh
-      - scripts/summarize-core-release.sh
   workflow_dispatch:
 
 permissions:
@@ -97,7 +96,3 @@ jobs:
         env:
           ASSET_URL: ${{ needs.publish.outputs.url }}
         run: bash scripts/check-core-release.sh "$ASSET_URL" "$SOURCE_COMMIT"
-      - name: Record the release in the job summary
-        env:
-          ASSET_URL: ${{ needs.publish.outputs.url }}
-        run: bash scripts/summarize-core-release.sh "$ASSET_URL" "$BUILD_RUN"
