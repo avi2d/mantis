@@ -41,7 +41,7 @@ Run the checks from the workspace root:
 
 ## Check committed files with Core
 
-1. Install the Core tarball with `npm install <tarball>`.
+1. [Install Core from a release](docs/core-command.md#install-from-a-core-release).
 1. From a Git repository root with a commit, run `bunx --no-install mantis check comments`.
 
 To run the comments and docs gates together, commit `mantis.core.json` with `{"lint":{"profile":"standards"}}` and run `mantis lint`.

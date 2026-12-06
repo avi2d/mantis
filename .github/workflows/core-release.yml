@@ -1,0 +1,138 @@
+name: core-release
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/core-release.yml
+      - .github/actions/setup/**
+      - .bun-version
+      - bun.lock
+      - bunfig.toml
+      - package.json
+      - packages/core/**
+      - packages/shared/**
+      - scripts/pack-core-release.sh
+      - scripts/check-core-release.sh
+  workflow_dispatch:
+    inputs:
+      immutable_releases_enabled:
+        description: Immutable releases are enabled in the repository settings
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+  BUILD_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  pack:
+    if: github.event_name == 'pull_request' || (github.repository == 'avi2d/mantis' && github.ref == 'refs/heads/main' && inputs.immutable_releases_enabled)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: ./.github/actions/setup
+      - name: Pack the pinned Core commit
+        run: bash scripts/pack-core-release.sh "$SOURCE_COMMIT" "$RUNNER_TEMP/core-assets" "$BUILD_RUN"
+      - name: Check the URL install before publishing
+        run: |
+          python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$RUNNER_TEMP/core-assets" > "$RUNNER_TEMP/core-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for ((i = 0; i < 30; i++)); do
+            port=$(awk '/Serving HTTP/ {print $6; exit}' "$RUNNER_TEMP/core-http.log")
+            if [[ -n "$port" ]]; then break; fi
+            sleep 0.1
+          done
+          test -n "$port"
+          bash scripts/check-core-release.sh "http://127.0.0.1:$port/avi2dg-mantis-0.0.0-g$SOURCE_COMMIT.tgz" "$SOURCE_COMMIT"
+      - if: github.event_name == 'workflow_dispatch'
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: core-assets-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/core-assets/
+          if-no-files-found: error
+
+  publish:
+    needs: pack
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'avi2d/mantis' && github.ref == 'refs/heads/main' && inputs.immutable_releases_enabled
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: core-release-${{ github.sha }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      url: ${{ steps.release.outputs.url }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact-id }}
+          path: ${{ runner.temp }}/core-assets/
+      - name: Publish once and require an immutable release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="core-0.0.0-g$SOURCE_COMMIT"
+          asset="avi2dg-mantis-0.0.0-g$SOURCE_COMMIT.tgz"
+          release="repos/$GH_REPO/releases/tags/$tag"
+          tag_ref="repos/$GH_REPO/git/ref/tags/$tag"
+
+          if ! gh release view "$tag"; then
+            # Release creation ignores --target for a tag that already exists.
+            if ! gh api "$tag_ref"; then
+              gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$SOURCE_COMMIT"
+            fi
+            test "$(gh api "$tag_ref" --jq .object.sha)" = "$SOURCE_COMMIT"
+            archive="$RUNNER_TEMP/core-assets/$asset"
+            gh release create "$tag" --verify-tag --draft --prerelease --latest=false \
+              --title "Mantis Core 0.0.0-g$SOURCE_COMMIT" --notes "Source: $SOURCE_COMMIT. Build: $BUILD_RUN." \
+              "$archive" "$archive.sha256" "$archive.provenance.json"
+            gh release edit "$tag" --draft=false --latest=false
+          fi
+          test "$(gh api "$tag_ref" --jq .object.sha)" = "$SOURCE_COMMIT"
+          if [[ "$(gh api "$release" --jq .immutable)" != true ]]; then
+            echo "::error::Core release $tag is not an immutable published release. No assets were replaced."
+            exit 1
+          fi
+          echo "url=$GITHUB_SERVER_URL/$GH_REPO/releases/download/$tag/$asset" >> "$GITHUB_OUTPUT"
+
+  public-install:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: .bun-version
+      - name: Verify the public bytes and run Core from a frozen install
+        env:
+          ASSET_URL: ${{ needs.publish.outputs.url }}
+        run: |
+          bash scripts/check-core-release.sh "$ASSET_URL" "$SOURCE_COMMIT"
+          {
+            echo "Core release: $ASSET_URL"
+            echo "Frozen install and CLI proof: $BUILD_RUN"
+          } >> "$GITHUB_STEP_SUMMARY"
