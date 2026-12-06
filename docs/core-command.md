@@ -11,7 +11,7 @@ Gates that check committed files also need Git and a repository root.
 | Command | Work |
 | --- | --- |
 | `mantis check <gate>` | Runs only the named gate on committed files. |
-| `mantis check pr-description [body.md]` | Checks the headings in a pull request description. |
+| `mantis check pr-description [body.md]` | Checks the headings and any no-mistakes Validation record in a pull request description. |
 | `mantis lint` | Runs the union of the chosen profile and the gates named in `lint.gates`. Each gate runs once. An empty suite is a refusal. |
 | `mantis --help` | Lists commands and gates without reading Git or config. |
 
