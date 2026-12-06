@@ -11,7 +11,7 @@ Gates that check committed files also need Git and a repository root.
 | Command | Work |
 | --- | --- |
 | `mantis check <gate>` | Runs only the named gate on committed files. |
-| `mantis check pr-description [body.md]` | Checks the headings in a pull request description. |
+| `mantis check pr-description [body.md]` | Checks the headings and any no-mistakes Validation record in a pull request description. |
 | `mantis lint` | Runs the union of the chosen profile and the gates named in `lint.gates`. Each gate runs once. An empty suite is a refusal. |
 | `mantis --help` | Lists commands and gates without reading Git or config. |
 
@@ -35,8 +35,15 @@ The check does not read Git or `mantis.core.json`, and `mantis lint` does not ru
 
 Each heading in the [PR format reference](https://github.com/avi2d/skills/blob/main/library/writing/references/pr-format/SKILL.md) must appear exactly once as a top-level Markdown heading of level two, in the listed order.
 Other headings may appear between the required ones.
-Exit 0 means the headings pass.
-Exit 1 lists missing, duplicate, or out-of-order headings.
+When present, a no-mistakes owned appendix must follow the author headings and contain one attestation naming a commit SHA as its head.
+An appendix that opens with a `<details>` block summarised `Validation` must hold only that one closed block.
+An appendix without that block, as current no-mistakes releases publish it, passes on its ownership markers, digest, and attestation.
+The check reads ownership markers and the Validation summary only from top-level HTML blocks, so examples in code are ignored.
+It reads Windows line endings, which GitHub web edits store, as plain newlines.
+The check rejects duplicate, malformed, or edited ownership records using their SHA-256 digest.
+The digest detects changes but does not authenticate the publisher or verify the attestation against the pull request head.
+Exit 0 means the description passes.
+Exit 1 lists heading or Validation record findings.
 Exit 2 means the check could not read a Markdown file or a valid pull request event.
 A null event body counts as an empty description.
 
