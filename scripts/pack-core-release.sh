@@ -16,9 +16,10 @@ manifest=packages/core/package.json
 bun run --cwd packages/core prepack
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-mkdir "$stage/src"
-cp -R packages/core/dist "$stage/"
-cp packages/core/src/stylelint.json "$stage/src/"
+npm pack --dry-run --json --ignore-scripts ./packages/core | jq -r '.[0].files[].path' | while read -r path; do
+  mkdir -p "$stage/$(dirname "$path")"
+  cp "packages/core/$path" "$stage/$path"
+done
 jq -e --arg version "$version" \
   'select(.name == "@avi2dg/mantis" and .private == true) | .version = $version' "$manifest" > "$stage/package.json"
 npm pack "$stage" --ignore-scripts --pack-destination "$output"

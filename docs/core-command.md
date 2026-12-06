@@ -32,10 +32,11 @@ The run summary links to the exact tarball it checked.
 
 ### Publish a Core release
 
-Enable immutable releases in the repository settings before running the `core-release` workflow.
-Run it on `main` with `immutable_releases_enabled` checked.
+Enable immutable releases in the repository settings before running the `core-release` workflow on `main`.
 The workflow packs the commit selected by that dispatch.
+It fails if the published release is not immutable.
 If the tag already has a published immutable release, the workflow checks the public install without replacing assets.
+If an earlier run left a draft release, the workflow uploads only the missing assets and fails if an uploaded asset differs from this build.
 Check the `public-install` result before sharing the URL with a consumer.
 
 ## Commands
