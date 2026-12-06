@@ -175,6 +175,8 @@ Set `"assets": "strict"` to also check console errors, uncaught exceptions, and 
 The check is off if `assets` is absent or false.
 Browser rejects any value other than true, false, or `"strict"` as an invalid plan.
 Browser starts listening before navigation and stops 500 milliseconds after load.
+Failed requests and HTTP errors that arrive after this settle point are not reported, so a late failing request can pass the asset check.
+The settle timer and listener removal are in [`watchAssets`](../packages/browser/src/assets.ts), which [`checkPage`](../packages/browser/src/check.ts) calls after navigation.
 The check does not include events from hooks or the keyboard walk.
 In strict mode, Browser compares each request's scheme, host, and port with the site origin.
 A request to another origin fails even if it succeeds.
