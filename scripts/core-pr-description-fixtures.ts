@@ -25,6 +25,19 @@ export async function prDescriptionFixture(directory: string, run: Run): Promise
   const bodyPath = join(directory, "description.md");
   const eventEnv = { GITHUB_EVENT_PATH: eventPath };
   const [why, changed, beforeAfter, checked, left] = standard;
+  const sharedFixtures = join(import.meta.dir, "../fixtures/pr-description");
+  const sharedCases = [
+    ["author.md", pass],
+    ["owned.md", pass],
+    ["duplicate.md", findings("expected exactly one owned Validation record")],
+    ["misplaced.md", findings("Validation record must follow all author headings")],
+    ["edited.md", findings("Validation record was edited or malformed")],
+    ["unclosed.md", findings("expected one closed Validation record")],
+    ["missing-author.md", findings('missing heading "Why"', "Validation record must follow all author headings")],
+  ] as const;
+  for (const [file, expected] of sharedCases) {
+    assertCase(`shared PR description ${file}`, await run([...command, join(sharedFixtures, file)], {}), expected);
+  }
 
   await Bun.write(eventPath, JSON.stringify({ pull_request: { body: null } }));
   assertCase("an empty GitHub description does not pass or omit any missing heading", await run(command, eventEnv),
