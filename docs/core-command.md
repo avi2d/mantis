@@ -36,7 +36,8 @@ Enable immutable releases in the repository settings before running the `core-re
 The workflow packs the commit selected by that dispatch.
 It fails if the published release is not immutable.
 If the tag already has a published immutable release, the workflow checks the public install without replacing assets.
-If an earlier run left a draft release, the workflow uploads only the missing assets and fails if an uploaded asset differs from this build.
+If a run leaves a draft release, use **Re-run failed jobs** on that run to reuse its packed files and build provenance.
+The workflow uploads only missing assets and refuses to publish the draft if an uploaded asset differs from those files.
 Check the `public-install` result before sharing the URL with a consumer.
 
 ## Commands
