@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { assertCase, type CaseResult } from "./core-pack-fixtures";
 
@@ -19,6 +20,31 @@ const findings = (...messages: readonly string[]): CaseResult => ({
 
 type Run = (args: readonly string[], env: Readonly<Record<string, string>>) => Promise<CaseResult>;
 
+async function ownedRecordCases(sharedFixtures: string, directory: string, run: Run): Promise<void> {
+  const command = ["check", "pr-description"];
+  const eventPath = join(directory, "pull-request.json");
+  const bodyPath = join(directory, "description.md");
+  const eventEnv = { GITHUB_EVENT_PATH: eventPath };
+  const owned = await Bun.file(join(sharedFixtures, "owned.md")).text();
+  await Bun.write(eventPath, JSON.stringify({ pull_request: { body: owned.replaceAll("\n", "\r\n") } }));
+  assertCase("a web-edited body with CRLF line endings keeps the owned record intact", await run(command, eventEnv), pass);
+
+  await Bun.write(bodyPath, owned.replace("Problem.", "Problem with `<summary>Validation</summary>`.\n\n```md\n<!-- /no-mistakes-pr-appendix:v1 -->\n```"));
+  assertCase("record markup quoted in inline code or a fence is not counted as a second record",
+    await run([...command, bodyPath], {}), pass);
+
+  await Bun.write(bodyPath, owned.replace("## What changed", "## Why\n\n## What changed"));
+  assertCase("a duplicate author heading before the record does not also report the record as misplaced",
+    await run([...command, bodyPath], {}), findings('duplicate heading "Why"'));
+
+  const [, appendix = ""] = /sha256=[a-f0-9]{64} -->\n([\s\S]*)\n<!-- \/no-mistakes-pr-appendix/.exec(owned) ?? [];
+  const pending = appendix.replace(/"head_sha":"[0-9a-f]+"/, '"head_sha":"pending"');
+  const pendingDigest = createHash("sha256").update(pending).digest("hex");
+  await Bun.write(bodyPath, owned.replace(appendix, pending).replace(/sha256=[a-f0-9]{64}/, `sha256=${pendingDigest}`));
+  assertCase("an attestation whose head is not a commit SHA is not head-bound", await run([...command, bodyPath], {}),
+    findings("Validation record must contain one head-bound attestation"));
+}
+
 export async function prDescriptionFixture(directory: string, run: Run): Promise<void> {
   const command = ["check", "pr-description"];
   const eventPath = join(directory, "pull-request.json");
@@ -33,11 +59,13 @@ export async function prDescriptionFixture(directory: string, run: Run): Promise
     ["misplaced.md", findings("Validation record must follow all author headings")],
     ["edited.md", findings("Validation record was edited or malformed")],
     ["unclosed.md", findings("expected one closed Validation record")],
-    ["missing-author.md", findings('missing heading "Why"', "Validation record must follow all author headings")],
+    ["missing-author.md", findings('missing heading "Why"')],
   ] as const;
   for (const [file, expected] of sharedCases) {
     assertCase(`shared PR description ${file}`, await run([...command, join(sharedFixtures, file)], {}), expected);
   }
+
+  await ownedRecordCases(sharedFixtures, directory, run);
 
   await Bun.write(eventPath, JSON.stringify({ pull_request: { body: null } }));
   assertCase("an empty GitHub description does not pass or omit any missing heading", await run(command, eventEnv),

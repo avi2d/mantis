@@ -35,7 +35,9 @@ The check does not read Git or `mantis.core.json`, and `mantis lint` does not ru
 
 Each heading in the [PR format reference](https://github.com/avi2d/skills/blob/main/library/writing/references/pr-format/SKILL.md) must appear exactly once as a top-level Markdown heading of level two, in the listed order.
 Other headings may appear between the required ones.
-A no-mistakes owned appendix must follow the author headings and contain one closed Validation record with one head-bound attestation.
+When present, a no-mistakes owned appendix must follow the author headings and contain one closed Validation record with one attestation naming a commit SHA as its head.
+The check reads ownership markers and the Validation summary only from top-level HTML blocks, so examples in code are ignored.
+It reads Windows line endings, which GitHub web edits store, as plain newlines.
 The check rejects duplicate, malformed, or edited ownership records using their SHA-256 digest.
 The digest detects changes but does not authenticate the publisher or verify the attestation against the pull request head.
 Exit 0 means the description passes.
