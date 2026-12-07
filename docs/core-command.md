@@ -6,6 +6,39 @@ kind: reference
 The `mantis` command runs Core gates with Bun.
 Gates that check committed files also need Git and a repository root.
 
+## Install from a Core release
+
+Core is not published to npm.
+Install it from a versioned tarball in the public [Mantis releases](https://github.com/avi2d/mantis/releases).
+Choose an immutable release tagged `core-0.0.0-g<SOURCE_COMMIT>`.
+The full Git commit SHA is both in the tag and in the package version.
+
+Set `CORE_COMMIT` to the full SHA from that release, then run these commands in your repository:
+
+```sh
+CORE_VERSION="0.0.0-g${CORE_COMMIT}"
+CORE_URL="https://github.com/avi2d/mantis/releases/download/core-${CORE_VERSION}/avi2dg-mantis-${CORE_VERSION}.tgz"
+bun add --dev "$CORE_URL"
+```
+
+Commit `package.json` and `bun.lock`.
+The manifest pins the URL, and Bun records the tarball's SHA-512 integrity in `bun.lock`.
+In CI, run `bun install --frozen-lockfile` before `bunx --no-install mantis --help` or any Core check.
+Neither download needs a GitHub token.
+
+The release also holds a `.tgz.sha256` file for verifying the downloaded tarball and a `.tgz.provenance.json` file with the source commit and build run.
+The `public-install` job in that run checks the public bytes and runs the installed command in a separate runner.
+
+### Publish a Core release
+
+Enable immutable releases in the repository settings before running the `core-release` workflow on `main`.
+The workflow packs the commit selected by that dispatch.
+It fails if the published release is not immutable.
+If the tag already has a published immutable release, the workflow checks the public install without replacing assets.
+If a run leaves a draft release, use **Re-run failed jobs** on that run to reuse its packed files and build provenance.
+The workflow uploads only missing assets and refuses to publish the draft if an uploaded asset differs from those files.
+Check the `public-install` result before sharing the URL with a consumer.
+
 ## Commands
 
 | Command | Work |
@@ -47,8 +80,7 @@ Exit 1 lists heading or Validation record findings.
 Exit 2 means the check could not read a Markdown file or a valid pull request event.
 A null event body counts as an empty description.
 
-To add the check to GitHub Actions, install the Core tarball in a job with Bun available.
-To make the tarball, install Mantis's workspace dependencies and run `bun pm pack` from Mantis's `packages/core` directory.
+To add the check to GitHub Actions, [install Core from a release](#install-from-a-core-release) in a job with Bun available.
 In your repository, run the command below in a workflow that triggers on `pull_request` events of types `opened`, `edited`, `synchronize`, and `reopened`.
 GitHub sets `GITHUB_EVENT_PATH` for the job.
 

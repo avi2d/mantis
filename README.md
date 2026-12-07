@@ -4,7 +4,8 @@ Mantis is a Bun workspace for separately installable checks packages for TypeScr
 Core checks committed files for banned comments, broken Markdown links, policy violations in declared docs and code, duplicate growth with jscpd, secrets, and Bun lockfile advisories.
 Browser runs axe-core, keyboard, contrast, motion, asset, weight, shift, and pixel checks, and optional repository hooks in headless Chromium against declared routes in a built site.
 The release workflow publishes Browser to npm.
-Core and Shared stay private.
+The `core-release` workflow publishes Core as a tarball on GitHub Releases, and Core is not on npm.
+Shared stays private.
 
 ## Before you begin
 
@@ -41,7 +42,7 @@ Run the checks from the workspace root:
 
 ## Check committed files with Core
 
-1. Install the Core tarball with `npm install <tarball>`.
+1. [Install Core from a release](docs/core-command.md#install-from-a-core-release).
 1. From a Git repository root with a commit, run `bunx --no-install mantis check comments`.
 
 To run the comments and docs gates together, commit `mantis.core.json` with `{"lint":{"profile":"standards"}}` and run `mantis lint`.
