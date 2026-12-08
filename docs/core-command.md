@@ -91,7 +91,7 @@ Exit 1 lists heading or Validation record findings.
 Exit 2 means the check could not read a Markdown file or a valid pull request event.
 A null event body counts as an empty description.
 
-To add the check to GitHub Actions, [install Core from a release](#install-from-a-core-release) in a job with Bun available.
+To add the check to GitHub Actions, [install Core from npm](#install-from-npm) in a job with Bun available.
 In your repository, run the command below in a workflow that triggers on `pull_request` events of types `opened`, `edited`, `synchronize`, and `reopened`.
 GitHub sets `GITHUB_EVENT_PATH` for the job.
 
