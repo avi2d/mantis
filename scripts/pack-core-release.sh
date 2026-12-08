@@ -21,7 +21,7 @@ npm pack --dry-run --json --ignore-scripts ./packages/core | jq -r '.[0].files[]
   cp "packages/core/$path" "$stage/$path"
 done
 jq -e --arg version "$version" \
-  'select(.name == "@avi2dg/mantis" and .private == true) | .version = $version' "$manifest" > "$stage/package.json"
+  'select(.name == "@avi2dg/mantis") | .version = $version' "$manifest" > "$stage/package.json"
 npm pack "$stage" --ignore-scripts --pack-destination "$output"
 
 (

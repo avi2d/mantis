@@ -60,7 +60,7 @@ const templateNames = ["adr", "changelog", "explanation", "how-to", "readme", "r
 async function inspectArchive() {
   const paths = (await command(["tar", "-tzf", archive], scratch)).split("\n").sort();
   const chunks = /^package\/dist\/(?:command|config|advisories|comments|docs|adr-index|copy|css-size|pr-description|repetition|secrets|suppressions)-[a-z0-9]+\.js$/;
-  const fixed = ["package/package.json", "package/dist/command.js", "package/dist/config.schema.json", "package/dist/dependency-cruiser.json",
+  const fixed = ["package/package.json", "package/LICENSE", "package/dist/command.js", "package/dist/config.schema.json", "package/dist/dependency-cruiser.json",
     "package/dist/THIRD-PARTY-NOTICES.txt", "package/dist/oxlint.js", "package/dist/oxlint.d.ts",
     "package/dist/knip.js", "package/dist/knip.d.ts",
     ...["bun-test", "data-shape", "effect-channel", "readability"].map((name) => `package/dist/oxlint-plugins/${name}.js`),
