@@ -39,7 +39,7 @@ cp bun.lock "$temp/resolved.lock"
 bun install --frozen-lockfile --ignore-scripts --cache-dir "$temp/frozen-cache"
 cmp bun.lock "$temp/resolved.lock"
 jq -e --arg version "$version" \
-  '.name == "@avi2dg/mantis" and .private == true and .version == $version' node_modules/@avi2dg/mantis/package.json
+  '.name == "@avi2dg/mantis" and .version == $version' node_modules/@avi2dg/mantis/package.json
 test ! -e node_modules/@avi2dg/mantis-shared
 
 bunx --no-install mantis --help | tee "$temp/help.log"

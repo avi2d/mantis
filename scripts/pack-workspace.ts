@@ -26,19 +26,15 @@ export async function packWorkspacePackage(name: "browser" | "core", archive: st
           await cp(join(source, license), join(destination, license));
         }
       }
+      if (packageName === "core") await cp(join(source, "LICENSE"), join(destination, "LICENSE"));
     }
     await Bun.write(join(staging, "package.json"), JSON.stringify({ private: true, workspaces: ["packages/*"] }));
     await run([process.execPath, "install", "--ignore-scripts"], staging, signal);
-    const workspace = join(staging, "packages", name);
-    if (name === "browser") {
-      await run(["npm", "pack", "--pack-destination", staging], workspace, signal);
-      const archives = (await readdir(staging)).filter((file) => file.endsWith(".tgz"));
-      const tarball = archives.pop();
-      if (tarball === undefined || archives.length > 0) throw new Error("npm pack did not write exactly one tarball");
-      await rename(join(staging, tarball), output);
-    } else {
-      await run([process.execPath, "pm", "pack", "--filename", output], workspace, signal);
-    }
+    await run(["npm", "pack", "--pack-destination", staging], join(staging, "packages", name), signal);
+    const archives = (await readdir(staging)).filter((file) => file.endsWith(".tgz"));
+    const tarball = archives.pop();
+    if (tarball === undefined || archives.length > 0) throw new Error("npm pack did not write exactly one tarball");
+    await rename(join(staging, tarball), output);
   } finally {
     await rm(staging, { recursive: true, force: true });
   }

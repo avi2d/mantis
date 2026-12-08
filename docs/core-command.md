@@ -6,10 +6,21 @@ kind: reference
 The `mantis` command runs Core gates with Bun.
 Gates that check committed files also need Git and a repository root.
 
+## Install from npm
+
+Run this command in your repository:
+
+```sh
+npm install --save-dev @avi2dg/mantis
+```
+
+Commit `package.json` and your lockfile.
+The release workflow publishes Core and Browser together under the Mantis release version, so Dependabot and Renovate can raise Core like any npm dependency.
+Core declares no install scripts, so an install with scripts disabled works.
+
 ## Install from a Core release
 
-Core is not published to npm.
-Install it from a versioned tarball in the public [Mantis releases](https://github.com/avi2d/mantis/releases).
+To pin Core to one Mantis commit, install it from a versioned tarball in the public [Mantis releases](https://github.com/avi2d/mantis/releases).
 Choose an immutable release tagged `core-0.0.0-g<SOURCE_COMMIT>`.
 The full Git commit SHA is both in the tag and in the package version.
 
@@ -80,7 +91,7 @@ Exit 1 lists heading or Validation record findings.
 Exit 2 means the check could not read a Markdown file or a valid pull request event.
 A null event body counts as an empty description.
 
-To add the check to GitHub Actions, [install Core from a release](#install-from-a-core-release) in a job with Bun available.
+To add the check to GitHub Actions, [install Core from npm](#install-from-npm) in a job with Bun available.
 In your repository, run the command below in a workflow that triggers on `pull_request` events of types `opened`, `edited`, `synchronize`, and `reopened`.
 GitHub sets `GITHUB_EVENT_PATH` for the job.
 

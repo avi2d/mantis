@@ -3,9 +3,9 @@
 Mantis is a Bun workspace for separately installable checks packages for TypeScript repositories.
 Core checks committed files for banned comments, broken Markdown links, policy violations in declared docs and code, duplicate growth with jscpd, secrets, and Bun lockfile advisories.
 Browser runs axe-core, keyboard, contrast, motion, asset, weight, shift, and pixel checks, and optional repository hooks in headless Chromium against declared routes in a built site.
-The release workflow publishes Browser to npm.
-The `core-release` workflow publishes Core as a tarball on GitHub Releases, and Core is not on npm.
-Shared stays private.
+The release workflow publishes Browser and Core to npm.
+The `core-release` workflow also publishes Core as a commit-pinned tarball on GitHub Releases.
+Shared stays private, and Core and Browser bundle it.
 
 ## Before you begin
 
@@ -42,8 +42,10 @@ Run the checks from the workspace root:
 
 ## Check committed files with Core
 
-1. [Install Core from a release](docs/core-command.md#install-from-a-core-release).
+1. Run `npm install --save-dev @avi2dg/mantis`.
 1. From a Git repository root with a commit, run `bunx --no-install mantis check comments`.
+
+To pin Core to one Mantis commit instead, [install it from a Core release](docs/core-command.md#install-from-a-core-release).
 
 To run the comments and docs gates together, commit `mantis.core.json` with `{"lint":{"profile":"standards"}}` and run `mantis lint`.
 To run a different set of gates, list their names in `lint.gates`.
@@ -84,7 +86,7 @@ See the [Browser plan and exit codes](docs/browser-pilot.md#browser-command) for
 | Path | What it holds |
 | --- | --- |
 | `packages/browser` | The `@avi2dg/mantis-browser` package. |
-| `packages/core` | The private `@avi2dg/mantis` package. |
+| `packages/core` | The `@avi2dg/mantis` package. |
 | `packages/shared` | Git and command result helpers that Core and Browser bundle. |
 
 The package plan also names Test and CI Actions.
