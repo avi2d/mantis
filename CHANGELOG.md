@@ -2,6 +2,27 @@
 
 Every release of `mantis`, newest first, written by the release from its conventional commits.
 
+## 0.2.0
+
+Released 2026-12-09.
+
+### Features
+
+- **core:** publish @avi2dg/mantis to npm [#39](https://github.com/avi2d/mantis/pull/39)
+- **core:** publish Core as a commit-pinned tarball on GitHub Releases [#38](https://github.com/avi2d/mantis/pull/38)
+- **core:** check the no-mistakes Validation record in PR descriptions [#37](https://github.com/avi2d/mantis/pull/37)
+- **core:** add native dependency-cruiser preset [#30](https://github.com/avi2d/mantis/pull/30)
+- **core:** check pull request description headings [#32](https://github.com/avi2d/mantis/pull/32)
+- **core:** add repetition gate for duplicate growth with jscpd [#31](https://github.com/avi2d/mantis/pull/31)
+- **core:** add optional Stylelint preset [#29](https://github.com/avi2d/mantis/pull/29)
+- **core:** add optional Knip preset for unused exports [#28](https://github.com/avi2d/mantis/pull/28)
+- **core:** add secrets and advisories gates [#25](https://github.com/avi2d/mantis/pull/25)
+
+### Fixes
+
+- override vulnerable minimatch resolution [#36](https://github.com/avi2d/mantis/pull/36)
+- **core:** report matching ranges and scan coverage in the repetition gate [#33](https://github.com/avi2d/mantis/pull/33)
+
 ## 0.1.0
 
 Released 2026-12-03.

@@ -1,6 +1,6 @@
 {
   "name": "@avi2dg/mantis",
-  "version": "0.0.0",
+  "version": "0.2.0",
   "description": "Checks committed files in TypeScript repositories.",
   "license": "MIT",
   "repository": {
