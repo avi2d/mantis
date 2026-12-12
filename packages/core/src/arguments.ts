@@ -2,6 +2,7 @@ import type { ScopeChoice } from "./snapshot";
 
 export type Invocation =
   | { readonly kind: "help" }
+  | { readonly kind: "source"; readonly args: readonly string[] }
   | { readonly kind: "pr-description"; readonly bodyPath: string | undefined }
   | ({ readonly scope: ScopeChoice } & (
     | { readonly kind: "check"; readonly gate: string }
@@ -37,6 +38,7 @@ function parseScope(args: readonly string[]): ScopeChoice {
 export function parseInvocation(args: readonly string[]): Invocation {
   const [command, ...rest] = args;
   if (command === "--help" && rest.length === 0) return { kind: "help" };
+  if (command === "source") return { kind: "source", args: rest };
   if (command === "lint") return { kind: "lint", scope: parseScope(rest) };
   if (command === "check") {
     const [gate, ...flags] = rest;
@@ -48,5 +50,5 @@ export function parseInvocation(args: readonly string[]): Invocation {
     }
     return { kind: "check", gate, scope: parseScope(flags) };
   }
-  throw new Error("Use mantis check <gate>, mantis lint, or mantis --help.");
+  throw new Error("Use mantis check <gate>, mantis source, mantis lint, or mantis --help.");
 }

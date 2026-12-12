@@ -79,10 +79,15 @@ async function execute(args: readonly string[]): Promise<CommandResult> {
     if (invocation.kind === "help") {
       return {
         kind: "skipped",
-        report: "mantis: usage: mantis check <gate> | mantis check pr-description [body.md] | mantis lint | mantis --help\n"
+        report: "mantis: usage: mantis check <gate> | mantis check pr-description [body.md] | mantis source <package> <repository> <tag-template> [manifest] | mantis lint | mantis --help\n"
           + "Scope options: [--scope change|tree] [--base <git-ref>]\n"
           + `Gates: ${gateNames.join(", ")}`,
       };
+    }
+
+    if (invocation.kind === "source") {
+      const { linkSource } = await import("./source");
+      return linkSource(invocation.args);
     }
 
     if (invocation.kind === "pr-description") {
