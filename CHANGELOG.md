@@ -2,6 +2,15 @@
 
 Every release of `mantis`, newest first, written by the release from its conventional commits.
 
+## 0.3.0
+
+Released 2026-12-12.
+
+### Features
+
+- **core:** add optional policies for Oxlint, Knip and dependency-cruiser [#42](https://github.com/avi2d/mantis/pull/42)
+- **core:** skip explicitly listed generated files in comment checks [#41](https://github.com/avi2d/mantis/pull/41)
+
 ## 0.2.0
 
 Released 2026-12-09.
