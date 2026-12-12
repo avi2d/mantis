@@ -56,6 +56,7 @@ Check the `public-install` result before sharing the URL with a consumer.
 | --- | --- |
 | `mantis check <gate>` | Runs only the named gate on committed files. |
 | `mantis check pr-description [body.md]` | Checks the headings and any no-mistakes Validation record in a pull request description. |
+| `mantis source <package> <repository> <tag-template> [manifest]` | Links a read-only Git checkout to `repos/<package>` for the installed package version. |
 | `mantis lint` | Runs the union of the chosen profile and the gates named in `lint.gates`. Each gate runs once. An empty suite is a refusal. |
 | `mantis --help` | Lists commands and gates without reading Git or config. |
 
@@ -70,6 +71,33 @@ Core uses tree scope when no base is supplied and refuses a base with explicit t
 Change scope compares `HEAD` with the unique merge base of the base ref and `HEAD`.
 A base alone selects change scope, and explicit change scope requires a base.
 Core refuses unresolved refs, shallow history, unrelated histories, ambiguous merge bases, and unreadable diffs.
+
+## Dependency source
+
+Run this command at the repository root after installing the package:
+
+```sh
+mantis source effect https://github.com/Effect-TS/effect.git 'effect@{version}' packages/effect/package.json
+```
+
+Core reads the version from `node_modules/effect/package.json` and substitutes it for `{version}` in the tag.
+Use an unscoped package name and an HTTPS or file URL.
+The last argument names the manifest relative to the tagged repository root and defaults to `package.json`.
+Ignore `repos/*` in Git and exclude the directory from tools that follow links.
+
+Core records the first commit for each repository URL and tag under `$XDG_CACHE_HOME/mantis/sources`.
+The cache home defaults to `~/.cache`.
+A cached checkout needs no network access.
+Core checks the commit, tag, package version and working tree, including ignored files.
+It removes owner write access but rejects group or other write access.
+Deleting the checkout alone keeps the recorded commit, so a moved tag still fails on the next fetch.
+
+If Git cannot list remote tags on a cache miss, Core drops the link and exits 0.
+Outside a Git checkout, Core skips the command and exits 0.
+In either case, read the installed package under `node_modules`.
+A missing tag, changed checkout or version mismatch drops the link and exits 2.
+Core never replaces a regular file or directory at the link path.
+Neither `mantis lint` nor installing Core runs this command.
 
 ## Pull request description
 
