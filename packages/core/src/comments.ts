@@ -78,10 +78,11 @@ function findInFile(
   return findings;
 }
 
-function* sourceFiles(snapshot: Snapshot) {
+function* sourceFiles(snapshot: Snapshot, generatedFiles: ReadonlySet<string>) {
   const { scope } = snapshot;
   const paths = scope.kind === "tree" ? snapshot.entries.keys() : scope.previous.keys();
   const files = Array.from(paths).flatMap((path) => {
+    if (generatedFiles.has(path)) return [];
     const entry = snapshot.entries.get(path);
     if (!entry || !regularFile(entry) || !extensions.has(extname(path))) return [];
     const before = scope.kind === "change" ? scope.previous.get(path) : undefined;
@@ -103,7 +104,8 @@ export function checkComments(snapshot: Snapshot, config: { readonly comments?: 
     : new RegExp(`\\b(?:${prefixes.map((prefix) => RegExp.escape(prefix)).join("|")})-\\d+\\b`);
   const findings: Finding[] = [];
   let files = 0;
-  for (const { path, source, changes } of sourceFiles(snapshot)) {
+  const generatedFiles = new Set(config.comments?.generatedFiles);
+  for (const { path, source, changes } of sourceFiles(snapshot, generatedFiles)) {
     files += 1;
     findings.push(...findInFile(path, source, changes, tracker));
   }

@@ -64,6 +64,22 @@ export async function recordPointersFixture({ commit, check, git }: FixtureRepo)
   }
 }
 
+export async function generatedFixture({ commit, check, git }: FixtureRepo): Promise<void> {
+  const declaration = 'interface Bounds extends import("kit").Point {}\n';
+  await commit({ "types/generated.d.ts": declaration });
+  await check("does not skip undeclared generated files", comments,
+    refused('comments (tree): Could not parse "types/generated.d.ts" as TypeScript.'));
+  const base = await git("rev-parse", "HEAD");
+  await commit({
+    "mantis.core.json": '{"comments":{"generatedFiles":["types/generated.d.ts"]}}',
+    "types/generated.d.ts": declaration + directive,
+    "other/generated.d.ts": directive,
+  });
+  const result = finding(findingReport("other/generated.d.ts", 1, "suppression", suppression));
+  await check("does not exclude a namesake in another folder", comments, result);
+  await check("does not parse generated changes or miss authored ones", [...comments, "--base", base], result);
+}
+
 export async function batchFixture({ commit, write, check, git }: FixtureRepo): Promise<void> {
   const files = Object.fromEntries(Array.from({ length: 32 }, (_, index) =>
     [`file-${index}.ts`, index === 0 ? "" : `export const value = ${index % 2};\n`]));
