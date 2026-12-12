@@ -370,7 +370,25 @@ It does not follow imports into `node_modules`, so a cycle inside an installed p
 Install dependency-cruiser 18.9 and run its CLI with your own paths and config.
 The `mantis` command does not run dependency-cruiser.
 
-In `.dependency-cruiser.mjs`, import the preset and export your config:
+To check TypeScript project boundaries, import the config helper instead of the cycle-only JSON preset.
+
+```ts
+import { defineConfig } from "@avi2dg/mantis/dependency-cruiser/config";
+
+export default defineConfig({
+  presets: ["typescript"],
+  devOnly: ["^scripts/"],
+  builtInModules: ["bun"],
+});
+```
+
+The preset checks module and folder cycles, orphan modules, imports of development or undeclared dependencies, unresolved and inaccessible deep imports, and relative paths into other workspace packages or installed modules.
+Tests and config files may import development dependencies.
+Use `devOnly` and `orphans` to add path expressions for development code and standalone entry points.
+Use `builtInModules` for modules supplied by the runtime.
+The helper appends native `forbidden` rules and accepts resolver settings in `options`.
+
+For cycle checks alone, import the JSON preset in `.dependency-cruiser.mjs`:
 
 ```js
 import preset from "@avi2dg/mantis/dependency-cruiser" with { type: "json" };
