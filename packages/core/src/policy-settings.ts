@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { AdvisorySettings } from "./advisory-settings";
 import { templateNames } from "./templates";
 
-const RepoPath = Schema.String.check(
+export const RepoPath = Schema.String.check(
   Schema.isPattern(/^(?!\/|[A-Za-z]:)(?!(?:[^/]+\/)*\.{1,2}(?:\/|$))[^/\\\p{Cc}]+(?:\/[^/\\\p{Cc}]+)*$/u),
 );
 

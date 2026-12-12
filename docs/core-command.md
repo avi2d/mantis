@@ -265,6 +265,7 @@ It refuses unknown fields and duplicate gate names.
 | --- | --- |
 | `lint.profile` | The optional `standards` profile enrolls `comments` and `docs`. It adds no template assignments or tracker prefixes. |
 | `lint.gates` | An array of gates to run with `mantis lint`. Run `mantis --help` for the available names. |
+| `comments.generatedFiles` | Exact paths from the repository root, not globs. The comments check skips these files before parsing in both scopes. Other checks still read them. |
 | `comments.trackerKeyPrefixes` | An array of prefixes such as `["TASK"]`. Each prefix starts with a letter and can contain ASCII letters, digits, underscores, and hyphens. |
 | `adrIndex.directory` | The repository-relative directory that holds the records. |
 | `adrIndex.index` | The repository-relative path to the Markdown index. |
