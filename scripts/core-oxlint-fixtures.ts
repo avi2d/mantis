@@ -80,12 +80,40 @@ export default defineConfig({});\n`);
   await rename(`${plugin}.held`, plugin);
 }
 
+async function checkPolicies(cwd: string, run: Run) {
+  const sources = {
+    "source.ts": "export const input: any = 1;\n",
+    "service.ts": 'export function fail(): never { throw new Error("failed"); }\n',
+    "host.ts": 'export function fail(): never { throw new Error("failed"); }\n',
+    "entry.test.ts": 'import { test } from "bun:test";\ntest("empty", () => {});\n',
+  };
+  for (const [file, text] of Object.entries(sources)) await Bun.write(join(cwd, file), text);
+  const check = async (name: string, presets: readonly string[], expected: readonly string[]) => {
+    await Bun.write(join(cwd, "oxlint.config.mjs"), `import { defineConfig } from "@avi2dg/mantis/oxlint";
+export default defineConfig({
+  presets: ${JSON.stringify(presets)},
+  options: { typeAware: false },
+  effect: { excludeFiles: ["host.ts"] },
+});
+`);
+    const args = [join(cwd, "node_modules/.bin/oxlint"), "--config", "oxlint.config.mjs", "--format", "json", ...Object.keys(sources)];
+    const result = await runVisible(run, cwd, name, args);
+    equal(result.exit, 1, result.stderr);
+    deepEqual(readDiagnostics(result.stdout).map(({ filename, code }) => `${filename}:${code}`).sort(), expected);
+  };
+  const typed = "source.ts:typescript(no-explicit-any)";
+  await check("TypeScript alone does not impose Effect or Bun test rules", ["typescript"], [typed]);
+  await check("combined presets do not lose typed rules or apply Effect to excluded hosts",
+    ["typescript", "effect", "bun-test"], ["entry.test.ts:bun-test(require-assertion)", "service.ts:effect-channel(no-throw)", typed]);
+}
+
 export async function oxlintFixture(scratch: string, archive: string, run: Run): Promise<void> {
   const cwd = join(scratch, "oxlint-consumer");
   await installOxlint(cwd, archive, join(scratch, "peer-npm"), run);
   await checkReadability(cwd, run);
   await checkPluginLoading(cwd, run);
   await checkRuleFamilies(cwd, run);
+  await checkPolicies(cwd, run);
 }
 
 const ruleCases = [
