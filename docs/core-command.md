@@ -293,7 +293,18 @@ The preset reports unused exports and unused exported types.
 Install Knip 6.48 in your repository and run `npx --no-install knip`.
 The `mantis` command does not run Knip.
 
-Spread the preset into `knip.config.ts`.
+For a project policy, use `defineConfig` from the same export in `knip.config.ts`.
+The `typescript` preset checks unused files, exports and types and adds `dependency-cruiser.config.ts` as an entry.
+The `bun-test` preset adds test entries under `tests/` that end in `.test.ts` or `.test.tsx`.
+The helper combines these entries and checks with your own.
+
+```ts
+import { defineConfig } from "@avi2dg/mantis/knip";
+
+export default defineConfig({ presets: ["typescript", "bun-test"], entry: ["src/index.ts"] });
+```
+
+For symbols alone, spread `unusedSymbols` into `knip.config.ts`.
 Use Knip's [native configuration](https://knip.dev/reference/configuration) to choose the entry points and project files.
 
 ```ts
