@@ -16,6 +16,7 @@ import { oxlintFixture } from "./core-oxlint-fixtures";
 import { prDescriptionFixture } from "./core-pr-description-fixtures";
 import { repetitionFixture } from "./core-repetition-fixtures";
 import { secretsFixture } from "./core-secrets-fixtures";
+import { sourceFixture } from "./core-source-fixtures";
 import { standardsFixture } from "./core-standards-fixtures";
 import { stylelintFixture } from "./core-stylelint-fixtures";
 import { suppressionsFixture } from "./core-suppressions-fixtures";
@@ -224,6 +225,7 @@ try {
   const lazyChunks = await inspectArchive();
   await install();
   await checkPublicImports(lazyChunks);
+  await sourceFixture(scratch, bin, run);
   await prDescriptionFixture(consumer, (args, extraEnv) => run([bin, ...args], consumer, extraEnv));
   await rm(join(installed, "dist/dependency-cruiser.json"));
   await rm(join(installed, "dist/dependency-policy.js"));
