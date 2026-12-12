@@ -324,7 +324,29 @@ Install Oxlint 1.95 in your repository to use the preset.
 Run Oxlint with your own file arguments, ignores, and built-in rules.
 The `mantis` command does not run Oxlint.
 
-Put each Mantis rule in an Oxlint override with explicit `files`.
+Select policies with `presets` or name individual rules in native overrides.
+Native overrides run after preset overrides.
+
+```ts
+import { defineConfig } from "@avi2dg/mantis/oxlint";
+
+export default defineConfig({
+  presets: ["typescript", "effect", "bun-test"],
+  effect: { excludeFiles: ["src/host/**"] },
+});
+```
+
+| Preset | Checks |
+| --- | --- |
+| `typescript` | Type-aware TypeScript, data shape and complexity. Install `oxlint-tsgolint` for type information. |
+| `effect` | Error channel escapes in TypeScript. Outside tests and `effect.excludeFiles`, also rejects throws, try blocks, synchronous Node calls, async functions, new promises and process exits. |
+| `bun-test` | Requires an assertion in tests under `tests/` or files ending in `.test.ts` or `.test.tsx`. |
+| `astro` | Checks Astro component logic and permits side-effect imports in components. |
+
+The TypeScript limits are 400 lines per source file, 100 lines and 30 statements per function, a cognitive complexity of 15 and a nesting depth of 4.
+Tests allow 600 lines per file and 50 statements per function with no function length limit.
+
+To select individual Mantis rules, put each one in an Oxlint override with explicit `files`.
 Use `excludeFiles` to narrow an override.
 To enable a rule, set its severity in the override's `rules`.
 No Mantis rule is on by default.
