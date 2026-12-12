@@ -343,7 +343,8 @@ export default defineConfig({
 | `bun-test` | Requires an assertion in tests under `tests/` or files ending in `.test.ts` or `.test.tsx`. |
 | `astro` | Checks Astro component logic and permits side-effect imports in components. |
 
-The TypeScript limits are 400 lines per source file, 100 lines and 30 statements per function, a cognitive complexity of 15 and a nesting depth of 4.
+The TypeScript preset limits source files to 400 lines and functions to 100 lines and 30 statements.
+The cognitive complexity limit is 15 and the nesting depth limit is 4.
 Tests allow 600 lines per file and 50 statements per function with no function length limit.
 
 To select individual Mantis rules, put each one in an Oxlint override with explicit `files`.
@@ -404,7 +405,8 @@ export default defineConfig({
 });
 ```
 
-The preset checks module and folder cycles, orphan modules, imports of development or undeclared dependencies, unresolved and inaccessible deep imports, and relative paths into other workspace packages or installed modules.
+The preset checks module and folder cycles, orphan modules, unresolved imports and inaccessible deep imports.
+It rejects imports of development or undeclared dependencies and relative paths into other workspace packages or installed modules.
 Tests and config files may import development dependencies.
 Use `devOnly` and `orphans` to add path expressions for development code and standalone entry points.
 Use `builtInModules` for modules supplied by the runtime.
