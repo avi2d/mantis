@@ -5,6 +5,21 @@ import type { CaseResult } from "./core-pack-fixtures";
 
 type Run = (args: readonly string[], cwd: string, env?: Readonly<Record<string, string>>) => Promise<CaseResult>;
 
+async function checkPolicy(cwd: string, config: string, cruise: (name: string, expectedExit: 0 | 1 | 2) => Promise<string>) {
+  await Bun.write(join(cwd, config), `import { defineConfig } from "@avi2dg/mantis/dependency-cruiser/config";
+export default defineConfig({ presets: ["typescript"], builtInModules: ["runtime"] });
+`);
+  await Bun.write(join(cwd, "src/a.js"), 'import "runtime";\nimport "./b.js";\n');
+  await cruise("the TypeScript preset does not reject declared runtime modules", 0);
+  await Bun.write(join(cwd, "src/b.js"), 'import "./missing.js";\n');
+  match(await cruise("the TypeScript preset does not accept a missing import", 1), /error not-to-unresolvable:/u);
+  await Bun.write(join(cwd, "src/b.js"), 'import "./a.js";\n');
+  match(await cruise("the TypeScript preset does not drop the cycle rule", 1), /error no-circular:/u);
+  await Bun.write(join(cwd, "src/a.js"), 'export const a = 1;\n');
+  await Bun.write(join(cwd, "src/b.js"), 'export const b = 2;\n');
+  match(await cruise("the TypeScript preset does not miss orphan modules", 2), /error no-orphans:/u);
+}
+
 export async function dependencyCruiserFixture(scratch: string, archive: string, run: Run): Promise<void> {
   const cwd = join(scratch, "dependency-cruiser-consumer");
   const modules = join(cwd, "node_modules");
@@ -36,7 +51,7 @@ export async function dependencyCruiserFixture(scratch: string, archive: string,
       `import preset from "@avi2dg/mantis/dependency-cruiser" with { type: "json" };\nexport default ${exportedConfig};\n`);
   }
 
-  async function cruise(name: string, expectedExit: 0 | 1): Promise<string> {
+  async function cruise(name: string, expectedExit: 0 | 1 | 2): Promise<string> {
     const result = await run([join(modules, ".bin/depcruise"), "--config", config, "--output-type", "err", "src"],
       cwd, { NODE_PATH: "", NO_COLOR: "1" });
     console.log(`${name}: exit=${result.exit}\nstdout: ${result.stdout}\nstderr: ${result.stderr}`);
@@ -75,6 +90,7 @@ export async function dependencyCruiserFixture(scratch: string, archive: string,
   }
 
   async function checkMissingPreset() {
+    await writeConfig("preset");
     const preset = join(core, "dist/dependency-cruiser.json");
     await rename(preset, `${preset}.held`);
     const missing = await cruise("dependency-cruiser does not fall back to an unpacked preset", 1);
@@ -94,6 +110,7 @@ export async function dependencyCruiserFixture(scratch: string, archive: string,
 
   await checkGraph();
   await checkInstalledPackageCycle();
+  await checkPolicy(cwd, config, cruise);
   await checkMissingPreset();
   await checkCoreWithoutTool();
 }

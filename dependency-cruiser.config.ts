@@ -5,7 +5,7 @@ const bundledCore = "^packages/core/src/(?:advisories|advisory-report|advisory-s
 export default defineConfig({
   orphans: [
     "^packages/browser/src/(command|index)[.]ts$",
-    "^packages/core/src/(command|write-schema|oxlint|knip|oxlint-plugins/(bun-test|data-shape|effect-channel|readability))[.]ts$",
+    "^packages/core/src/(command|write-schema|oxlint|knip|dependency-policy|oxlint-plugins/(bun-test|data-shape|effect-channel|readability))[.]ts$",
     "^packages/shared/src/index[.]ts$",
   ],
   devOnly: ["^tests/", "^scripts/core-(?:oxlint|stylelint|repetition|knip)-fixtures[.]ts$", bundledCore],

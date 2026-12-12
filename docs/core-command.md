@@ -293,7 +293,18 @@ The preset reports unused exports and unused exported types.
 Install Knip 6.48 in your repository and run `npx --no-install knip`.
 The `mantis` command does not run Knip.
 
-Spread the preset into `knip.config.ts`.
+For a project policy, use `defineConfig` from the same export in `knip.config.ts`.
+The `typescript` preset checks unused files, exports and types and adds `dependency-cruiser.config.ts` as an entry.
+The `bun-test` preset adds test entries under `tests/` that end in `.test.ts` or `.test.tsx`.
+The helper combines these entries and checks with your own.
+
+```ts
+import { defineConfig } from "@avi2dg/mantis/knip";
+
+export default defineConfig({ presets: ["typescript", "bun-test"], entry: ["src/index.ts"] });
+```
+
+For symbols alone, spread `unusedSymbols` into `knip.config.ts`.
 Use Knip's [native configuration](https://knip.dev/reference/configuration) to choose the entry points and project files.
 
 ```ts
@@ -313,7 +324,30 @@ Install Oxlint 1.95 in your repository to use the preset.
 Run Oxlint with your own file arguments, ignores, and built-in rules.
 The `mantis` command does not run Oxlint.
 
-Put each Mantis rule in an Oxlint override with explicit `files`.
+Select policies with `presets` or name individual rules in native overrides.
+Native overrides run after preset overrides.
+
+```ts
+import { defineConfig } from "@avi2dg/mantis/oxlint";
+
+export default defineConfig({
+  presets: ["typescript", "effect", "bun-test"],
+  effect: { excludeFiles: ["src/host/**"] },
+});
+```
+
+| Preset | Checks |
+| --- | --- |
+| `typescript` | Type-aware TypeScript, data shape and complexity. Install `oxlint-tsgolint` for type information. |
+| `effect` | Error channel escapes in TypeScript. Outside tests and `effect.excludeFiles`, also rejects throws, try blocks, synchronous Node calls, async functions, new promises and process exits. |
+| `bun-test` | Requires an assertion in tests under `tests/` or files ending in `.test.ts` or `.test.tsx`. |
+| `astro` | Checks Astro component logic and permits side-effect imports in components. |
+
+The TypeScript preset limits source files to 400 lines and functions to 100 lines and 30 statements.
+The cognitive complexity limit is 15 and the nesting depth limit is 4.
+Tests allow 600 lines per file and 50 statements per function with no function length limit.
+
+To select individual Mantis rules, put each one in an Oxlint override with explicit `files`.
 Use `excludeFiles` to narrow an override.
 To enable a rule, set its severity in the override's `rules`.
 No Mantis rule is on by default.
@@ -359,7 +393,26 @@ It does not follow imports into `node_modules`, so a cycle inside an installed p
 Install dependency-cruiser 18.9 and run its CLI with your own paths and config.
 The `mantis` command does not run dependency-cruiser.
 
-In `.dependency-cruiser.mjs`, import the preset and export your config:
+To check TypeScript project boundaries, import the config helper instead of the cycle-only JSON preset.
+
+```ts
+import { defineConfig } from "@avi2dg/mantis/dependency-cruiser/config";
+
+export default defineConfig({
+  presets: ["typescript"],
+  devOnly: ["^scripts/"],
+  builtInModules: ["bun"],
+});
+```
+
+The preset checks module and folder cycles, orphan modules, unresolved imports and inaccessible deep imports.
+It rejects imports of development or undeclared dependencies and relative paths into other workspace packages or installed modules.
+Tests and config files may import development dependencies.
+Use `devOnly` and `orphans` to add path expressions for development code and standalone entry points.
+Use `builtInModules` for modules supplied by the runtime.
+The helper appends native `forbidden` rules and accepts resolver settings in `options`.
+
+For cycle checks alone, import the JSON preset in `.dependency-cruiser.mjs`:
 
 ```js
 import preset from "@avi2dg/mantis/dependency-cruiser" with { type: "json" };

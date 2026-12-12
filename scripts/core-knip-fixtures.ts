@@ -25,6 +25,20 @@ export default {
 };\n`);
 }
 
+async function checkPolicy(cwd: string, lint: (name: string) => Promise<CaseResult>) {
+  await Bun.write(join(cwd, "tests/unit/entry.test.ts"), "export const testEntry = 1;\n");
+  await Bun.write(join(cwd, "dependency-cruiser.config.ts"), "export default {};\n");
+  await Bun.write(join(cwd, "knip.config.ts"), `import { defineConfig } from "@avi2dg/mantis/knip";
+export default defineConfig({ presets: ["typescript", "bun-test"], entry: ["index.ts"] });
+`);
+  const policy = await lint("Knip does not lose orphan files, project entries or test and config roots when composing presets");
+  equal(policy.exit, 1, policy.stderr);
+  deepEqual(report(JSON.parse(policy.stdout)).issues.toSorted((a, b) => a.file.localeCompare(b.file)), [
+    { file: "library.ts", exports: [{ name: "unused", line: 2 }], types: [{ name: "Unused", line: 4 }] },
+    { file: "orphan.ts", exports: [], types: [] },
+  ]);
+}
+
 export async function knipFixture(scratch: string, archive: string, run: Run): Promise<void> {
   const cwd = join(scratch, "knip-consumer");
   await mkdir(cwd);
@@ -40,16 +54,14 @@ export async function knipFixture(scratch: string, archive: string, run: Run): P
     await rejects(lstat(join(cwd, "node_modules", peer)), { code: "ENOENT" }, `installing the Knip preset does not install ${peer}`);
   }
 
-  await Bun.write(join(cwd, "index.ts"), `import { used, type Used } from "./library";
+  await Promise.all([Bun.write(join(cwd, "index.ts"), `import { used, type Used } from "./library";
 const value: Used = used;
 console.log(value);
-`);
-  await Bun.write(join(cwd, "library.ts"), `export const used = 1;
+`), Bun.write(join(cwd, "library.ts"), `export const used = 1;
 export const unused = 2;
 export type Used = number;
 export type Unused = string;
-`);
-  await Bun.write(join(cwd, "orphan.ts"), "export const orphan = 3;\n");
+`), Bun.write(join(cwd, "orphan.ts"), "export const orphan = 3;\n")]);
 
   async function lint(name: string) {
     const result = await run([join(cwd, "node_modules/.bin/knip"), "--reporter", "json"], cwd);
@@ -70,6 +82,8 @@ export type Unused = string;
   const pass = await lint("Knip does not flag unused symbols after only the native config makes their file an entry");
   equal(pass.exit, 0, pass.stderr);
   deepEqual(report(JSON.parse(pass.stdout)).issues, []);
+
+  await checkPolicy(cwd, lint);
 
   const preset = join(cwd, "node_modules/@avi2dg/mantis/dist/knip.js");
   await rename(preset, `${preset}.held`);

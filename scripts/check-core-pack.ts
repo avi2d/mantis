@@ -62,6 +62,7 @@ async function inspectArchive() {
   const chunks = /^package\/dist\/(?:command|config|advisories|comments|docs|adr-index|copy|css-size|pr-description|repetition|secrets|suppressions)-[a-z0-9]+\.js$/;
   const fixed = ["package/package.json", "package/LICENSE", "package/dist/command.js", "package/dist/config.schema.json", "package/dist/dependency-cruiser.json",
     "package/dist/THIRD-PARTY-NOTICES.txt", "package/dist/oxlint.js", "package/dist/oxlint.d.ts",
+    "package/dist/dependency-policy.js", "package/dist/dependency-policy.d.ts",
     "package/dist/knip.js", "package/dist/knip.d.ts",
     ...["bun-test", "data-shape", "effect-channel", "readability"].map((name) => `package/dist/oxlint-plugins/${name}.js`),
     "package/src/stylelint.json",
@@ -225,6 +226,7 @@ try {
   await checkPublicImports(lazyChunks);
   await prDescriptionFixture(consumer, (args, extraEnv) => run([bin, ...args], consumer, extraEnv));
   await rm(join(installed, "dist/dependency-cruiser.json"));
+  await rm(join(installed, "dist/dependency-policy.js"));
   await rm(join(installed, "dist/knip.js"));
   await rm(join(installed, "dist/oxlint.js"));
   await rm(join(installed, "dist/oxlint-plugins"), { recursive: true });
