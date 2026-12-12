@@ -1,7 +1,7 @@
 import type { CommandResult } from "@avi2dg/mantis-shared";
 import { chmodSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { Schema } from "effect";
 
 const decode = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({
@@ -61,11 +61,15 @@ function target(name: string, remote: string, template: string, manifest: string
   const tag = template.replace("{version}", installed);
   if (tag === template || !/^[\w@][\w@.+/-]*$/u.test(tag)) throw new Error("Use a tag template containing {version}.");
   git(".", "check-ref-format", `refs/tags/${tag}`);
-  const root = process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
+  const xdg = process.env.XDG_CACHE_HOME;
+  const root = xdg && isAbsolute(xdg) ? xdg : join(homedir(), ".cache");
   const key = new Bun.CryptoHasher("sha256").update(url.href).update("\0").update(tag).digest("hex");
   const cache = join(root, "mantis", "sources", key);
   directory(cache);
-  return { remote: url.href, tag, manifest, installed, cache, tree: join(cache, "checkout", "tree"), record: join(cache, "commit") };
+  const checkout = join(cache, "checkout");
+  const entry = inspect(checkout);
+  if (entry && !entry.isDirectory()) throw new Error(`Expected a directory at ${checkout}.`);
+  return { remote: url.href, tag, manifest, installed, cache, checkout, tree: join(checkout, "tree"), record: join(cache, "commit") };
 }
 
 type Target = ReturnType<typeof target>;
@@ -106,7 +110,7 @@ function publish(spec: Target, stage: string) {
   }
   confirmRecord(spec, head);
   try {
-    renameSync(checkout, join(spec.cache, "checkout"));
+    renameSync(checkout, spec.checkout);
   } catch (error) {
     if (!inspect(spec.tree)) throw error;
   }
@@ -160,7 +164,8 @@ export function linkSource(args: readonly string[]): CommandResult {
   if (prefix) throw new Error("Run mantis source at the repository root.");
   directory("repos");
   const path = join("repos", name);
-  if (inspect(path) && !inspect(path)?.isSymbolicLink()) throw new Error(`Refusing to replace ${path}.`);
+  const existing = inspect(path);
+  if (existing && !existing.isSymbolicLink()) throw new Error(`Refusing to replace ${path}.`);
   try {
     const spec = target(name, remote, template, manifest);
     if (!prepare(spec)) {
