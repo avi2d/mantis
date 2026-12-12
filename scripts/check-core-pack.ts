@@ -3,7 +3,7 @@ import { chmod, lstat, mkdir, mkdtemp, realpath, rename, rm } from "node:fs/prom
 import { tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
 import {
-  assertCase, batchFixture, changesFixture, commentsFixture, configFixture, historyFixture, recordPointersFixture, snapshotFixture,
+  assertCase, batchFixture, changesFixture, commentsFixture, configFixture, generatedFixture, historyFixture, recordPointersFixture, snapshotFixture,
   type CaseResult, type FixtureRepo,
 } from "./core-pack-fixtures";
 import { advisoryFixture } from "./core-advisory-fixtures";
@@ -229,7 +229,7 @@ try {
   await rm(join(installed, "dist/oxlint.js"));
   await rm(join(installed, "dist/oxlint-plugins"), { recursive: true });
   await rm(join(installed, "src/stylelint.json"));
-  for (const fixture of [standardsFixture, templatesFixture, suppressionsFixture, cssSizeFixture, copyFixture, adrIndexFixture, docsFixture, recordPointersFixture, batchFixture, commentsFixture, snapshotFixture, changesFixture, configFixture, historyFixture]) {
+  for (const fixture of [generatedFixture, standardsFixture, templatesFixture, suppressionsFixture, cssSizeFixture, copyFixture, adrIndexFixture, docsFixture, recordPointersFixture, batchFixture, commentsFixture, snapshotFixture, changesFixture, configFixture, historyFixture]) {
     await fixture(await fixtureRepo());
   }
   await checkTruncatedGitOutput();
