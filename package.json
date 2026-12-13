@@ -13,7 +13,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "bun run check:browser-pack && bun scripts/write-changelog.ts",
+    "build": "bun run check:browser-pack",
     "lint": "bun scripts/check-coverage.ts && oxlint && knip --no-config-hints && depcruise --config dependency-cruiser.config.ts packages scripts tests *.config.ts && bun run lint:core",
     "lint:core": "base=$(bash scripts/lint-base.sh) && bun run mantis lint ${base:+--base \"$base\"}",
     "mantis": "bun packages/core/src/command.ts",
@@ -23,7 +23,6 @@
     "test": "bun test ./tests"
   },
   "devDependencies": {
-    "@avi2dg/checks": "0.122.1",
     "@effect/tsgo": "0.45.0",
     "@swc/core": "1.16.22",
     "@total-typescript/ts-reset": "0.6.1",
