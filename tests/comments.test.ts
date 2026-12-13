@@ -34,6 +34,13 @@ test("a configured tracker prefix cannot turn every uppercase word into a ticket
   });
 });
 
+test("a dot in a tracker prefix does not match an unrelated letter", () => {
+  const text = "// AXB-1\n// A.B-2";
+  expect(inspectComments({ path, text }, { ...policy, trackerKeyPrefixes: ["A.B"] })).toMatchObject({
+    status: "checked", findings: [{ line: 2, rule: "record-pointer" }],
+  });
+});
+
 test("an exemption does not follow a generated file into another directory", () => {
   const original = { path: "generated/ui.d.ts", text: block };
   const options = { ...policy, generatedFiles: new Set([original.path]) };

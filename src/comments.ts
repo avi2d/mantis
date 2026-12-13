@@ -23,6 +23,10 @@ const suppression = /(?:@ts-(?:expect-error|ignore|nocheck)\b|\b(?:eslint|oxlint
 const record = /\bADR[\s-]\d+\b|\bdocs\/adr\b/;
 const issue = /\b(?:issue|pr|fixes|closes)\s+#\d+\b|\b[\w.-]+\/[\w.-]+#\d+\b|\bhttps?:\/\/[^\s]+\/(?:issues|pull)\/\d+\b/i;
 
+function literalPrefix(prefix: string) {
+  return prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function matches(rule: Rule, { block, licenseHeader, value }: ParsedComment, tracker?: RegExp) {
   switch (rule) {
     case "suppression": return suppression.test(value);
@@ -45,7 +49,7 @@ export function inspectComments(
   const comments = parseComments(mode, text);
   if (!comments) return { status: "unreadable", path, source: "proposed" };
   const tracker = trackerKeyPrefixes?.length
-    ? new RegExp(`\\b(?:${trackerKeyPrefixes.map(prefix => RegExp.escape(prefix)).join("|")})-\\d+\\b`)
+    ? new RegExp(`\\b(?:${trackerKeyPrefixes.map(literalPrefix).join("|")})-\\d+\\b`)
     : undefined;
   const selected = [...new Set(rules)];
   const candidates = comments.flatMap(comment => selected
