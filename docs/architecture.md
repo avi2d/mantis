@@ -1,11 +1,27 @@
 ---
 kind: explanation
 ---
-# Mantis architecture review
+# Mantis architecture
 
 How can a project use one check without adopting the rest of Mantis?
 Keep packages separate when their runtimes differ, and separate a rule from how the caller supplies its input.
 The same comment rule can judge a proposed edit and a committed change, but only one caller needs Git.
+
+## One rule, two callers
+
+A developer changes a number in a function that already has a documentation block.
+A check for new blocks should say nothing.
+If the developer removes the backticks around a template literal and exposes a documentation block, the check should point to it even if the line itself did not change.
+Both cases require the surrounding source.
+
+[Core](../packages/core/src/comments.ts) reads the paths and texts from Git and applies the project's generated file exclusions.
+[Subquo](https://github.com/avi2d/subquo/blob/ca3c1f719c06c98213edff685633ec3b4b30f44b/scripts/comments.ts) supplies its own inputs and policy.
+Both use the same [comment comparison](https://github.com/avi2d/mantis/blob/651455fa3071fe8c7de60cc5e4823adc2e634653/src/comments.ts).
+The comparison needs neither Git nor a decision about whether to block a write.
+
+The [in-memory editor trial](https://github.com/avi2d/mantis/blob/651455fa3071fe8c7de60cc5e4823adc2e634653/docs/adr/001-comment-edits.md) uses that internal implementation.
+It is not a public API of the [Core package](../packages/core/package.json).
+Harness owns the decision to allow a write.
 
 ## Evidence from consumers
 
@@ -76,16 +92,16 @@ Rendering text before the caller sees the individual outcomes loses that distinc
 
 - Keep shared rules in Mantis and project policy in the consuming repository.
 - Keep dependency source retrieval with agent tools rather than adding it to Mantis.
-- Plan the prewrite check for comments without implementing a public interface.
+- Try comment comparisons in memory without committing to a public interface.
 
 ## Decided by the agent
 
 - Compare installed Core on the same inputs across consumers to separate package differences from project differences.
 - Include a comparison against `HEAD` itself to distinguish repeated work from work needed to detect a change.
 
-## Waiting on the person
+## Open questions
 
-These are design proposals, not commands or guarantees in the current release.
+These acceptance checks describe work to verify, not guarantees in the current release.
 
 | Proposal | Acceptance check |
 | --- | --- |
@@ -101,4 +117,4 @@ A persistent cache or plugin system would add invalidation or compatibility rule
 
 - [Vision](../VISION.md)
 - [Core command](core-command.md)
-- [Core acceptance](core-acceptance.md)
+- [Historical Core pilot](core-acceptance.md)

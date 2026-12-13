@@ -1,6 +1,6 @@
 # Mantis
 
-Mantis checks files in Git commits.
+Mantis helps developers spot problems in a change. See [the vision](VISION.md) for what belongs in Mantis and [the architecture](docs/architecture.md) for how tools get their inputs.
 Use the Core CLI to check a whole tree or compare changes against a base commit.
 
 ## Install
@@ -41,4 +41,4 @@ See the [Core command reference](docs/core-command.md) for other checks, scopes 
 ## Related topics
 
 - [Publish Core to npm](docs/npm-release.md)
-- [Core acceptance](docs/core-acceptance.md)
+- [Historical Core pilot](docs/core-acceptance.md)

@@ -3,7 +3,8 @@ kind: reference
 ---
 # Core acceptance
 
-Core is accepted for the gates compared in the Manus `ci / static` job.
+This record covers the Manus `ci / static` pilot at the revisions below.
+It describes a migration experiment, not requirements for new tools. Use [the vision](../VISION.md) to decide what belongs in Mantis.
 The installed tarball passed on the job's real files and failed the pilot job on the same synthetic finding as Checks.
 This verdict does not replace the whole job or approve publishing.
 
