@@ -6,6 +6,29 @@ const source = { path: "source.ts", text: "// APP-8" };
 const comments = { trackerKeyPrefixes: ["APP"] };
 const cssSize = { inputs: ["styles/**/*.css"], maxLines: 50 };
 
+test("full validation does not reject the lint policies of Harness, Dotfiles or Orc", () => {
+  const profile = "standards";
+  for (const config of [
+    { lint: { profile } },
+    {
+      comments: { generatedFiles: ["herdr-app/types/gpui-kit.d.ts"] },
+      lint: { profile, gates: ["suppressions", "repetition", "advisories"] },
+    },
+    { lint: { gates: ["comments", "css-size", "repetition", "suppressions"] }, cssSize: { inputs: ["**/*.css"], maxLines: 400 } },
+  ]) {
+    expect(checkConfig(config).status).toBe("passed");
+  }
+});
+
+test("unknown or duplicate lint gates fail full validation without blocking a standalone comment check", () => {
+  for (const lint of [
+    [], { profile: "other" }, { gate: "comments" }, { gates: ["unknown"] }, { gates: ["docs", "docs"] },
+  ]) {
+    expect(checkConfig({ lint }).status).toBe("failed");
+    expect(checkComments(source, { lint, comments }).status).toBe("failed");
+  }
+});
+
 test("invalid CSS settings do not mask a comment violation or pass full validation", () => {
   expect(checkConfig({ comments, cssSize }).status).toBe("passed");
   for (const invalid of [{ ...cssSize, maxLines: 0 }, { ...cssSize, inputs: [] }, null]) {

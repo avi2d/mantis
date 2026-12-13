@@ -9,7 +9,15 @@ const cssSize = v.exactOptional(v.pipe(jsonObject, v.strictObject({
   maxLines: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
 })));
 
-const config = v.pipe(jsonObject, v.strictObject({ comments, cssSize }));
+const gate = v.picklist([
+  "adr-index", "advisories", "comments", "copy", "css-size", "docs", "repetition", "secrets", "suppressions",
+]);
+const lint = v.exactOptional(v.pipe(jsonObject, v.strictObject({
+  profile: v.exactOptional(v.literal("standards")),
+  gates: v.exactOptional(v.pipe(v.array(gate), v.check(gates => new Set(gates).size === gates.length))),
+})));
+
+const config = v.pipe(jsonObject, v.strictObject({ comments, cssSize, lint }));
 
 export function checkConfig(value: unknown): CheckResult {
   const check = "config";
