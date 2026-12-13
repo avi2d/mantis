@@ -1,3 +1,4 @@
+import { terminalText } from "./terminal";
 import type { Coverage, Finding, LineRange, Run } from "../result";
 
 type Report = {
@@ -20,11 +21,6 @@ function findingLine(check: string, { rule, location, problem, fix }: Finding): 
   const matches = location?.matches?.map(([local, other]) => range(local) + " matches " + range(other));
   const evidence = matches ? " Matching ranges: " + matches.join("; ") + "." : "";
   return `${check} [${rule}]${where}: ${problem} ${fix}${evidence}`;
-}
-
-function terminalText(lines: readonly string[]): string {
-  return lines.map(line => line.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
-    char => `\\u{${char.codePointAt(0)?.toString(16)}}`)).join("\n");
 }
 
 export function renderRun(run: Run): Report {

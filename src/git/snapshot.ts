@@ -54,6 +54,15 @@ function mergeBase(directory: string, base: string, head: string) {
   return ancestor;
 }
 
+export function changedPaths(directory: string, base: string) {
+  const head = resolveHead(directory);
+  const ancestor = mergeBase(directory, base, head);
+  return fields(gitText(directory, [
+    "diff", "--name-only", "--no-renames", "-z", "--no-relative", "--no-ext-diff",
+    "--no-textconv", "--ignore-submodules=none", ancestor, head, "--",
+  ], "Could not read committed paths."));
+}
+
 function changes(directory: string, base: string, head: string) {
   const problem = "Could not read committed changes.";
   const output = gitText(directory, [

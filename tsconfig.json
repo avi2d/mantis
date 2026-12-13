@@ -17,6 +17,8 @@
   },
   "include": [
     "src",
-    "tests"
+    "packages/browser/src",
+    "tests",
+    "scripts"
   ]
 }

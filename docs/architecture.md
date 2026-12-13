@@ -152,6 +152,33 @@ The [reuse tests](../tests/comment-reuse.test.ts) count three parser calls for 3
 The [Git tests](../tests/git-comments.test.ts) check that 32 copies of a single source produce 32 separate findings with one parse.
 They also cover a dirty checkout, renamed files, and invalid settings.
 
+### When one duplicate scan is enough
+
+The [repetition check](../src/git/repetition.ts) applies the committed `.jscpd.json` from `HEAD` to both trees.
+It selects regular files under the configured paths and compares each path and Git blob ID.
+A rename can change which filters apply, even when the file contents stay the same.
+A change outside the selected paths needs no second scan.
+
+The first scan still has to examine a file.
+If the filters exclude every file at `HEAD`, the command refuses rather than reporting no growth.
+The [installed scanner tests](../tests/installed-repetition.test.ts) count calls to the native runner and check the matching line ranges on both sides of a copy.
+
+With `mantis check repetition --base HEAD`, the installed rebuild called jscpd 5.4.3 once where Core 0.3.0 called it twice.
+Both examined 62 TypeScript files in Dotfiles at `6bbd88d` and 1,352 in Orc at `dd593117`.
+
+### Why Markdown can change a page
+
+A build can turn `docs/start.md` into the page at `/start/`.
+Removing the text from a Markdown link leaves an anchor without an accessible name.
+The [Browser package check](../scripts/check-browser-pack.ts) builds both versions and checks the installed command in Chromium.
+The first page passes and the second reports `link-name`, even with `--base HEAD^`.
+
+The [Browser command](../packages/browser/src/command.ts) reads and validates `mantis.browser.json` before considering a skip.
+A project can list exact paths that cannot affect its build, for example `"skipIfOnlyChanged": ["docs/note.md"]`.
+With `--base`, Browser skips only if the diff is nonempty and every changed path appears in that list.
+Both names of a rename count.
+An empty diff, missing history, or a request to update pixel baselines still runs the checks.
+
 ## Results
 
 A check returns one outcome before any interface renders it.
@@ -191,7 +218,9 @@ The [report tests](../tests/report.test.ts) exercise the stream and exit rules i
 
 - Compare parsed comments because line changes alone miss changes in syntax and license status.
 - Share syntax within a run rather than sharing a verdict across paths, since the path can change which policy applies.
-- Keep the previous implementation in Git history as a comparison point, not a dependency of the rebuild.
+- Compare against the published packages without installing them as dependencies of the rebuild.
+- Match paths and blob IDs for duplicate scans because a filter can depend on the name or contents.
+- Require explicit Browser exclusions because a Markdown file can produce a page.
 - Use the published package and consumer behavior as evidence because workspace tests cannot prove what a caller installs.
 
 ## Checks responsibility map

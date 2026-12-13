@@ -5,12 +5,14 @@
   "private": true,
   "type": "module",
   "packageManager": "bun@1.4.5",
+  "workspaces": ["packages/browser"],
   "files": ["dist/command.js"],
   "bin": { "mantis": "./dist/command.js" },
   "exports": {},
   "scripts": {
     "prepack": "bun build src/cli/command.ts --target=bun --packages external --outfile=dist/command.js",
     "test": "bun test",
+    "check:browser-pack": "bun scripts/check-browser-pack.ts",
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": { "jscpd": "~5.4.3" },
