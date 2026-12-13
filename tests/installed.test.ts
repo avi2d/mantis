@@ -38,6 +38,48 @@ test("installed help needs no checkout and an empty selection cannot report succ
   }
 });
 
+test("config checks the committed policy, not staged fixes or only the settings comments use", () => {
+  using repo = repository();
+  const path = "mantis.core.json";
+  const config = () => invoke(repo.root, "check", "config");
+  repo.write("source.ts", "const value = 1;");
+  repo.commit();
+  const absent = config();
+  expect(absent.status).toBe(0);
+  expect(absent.stdout).toContain("skipped:");
+  repo.write(path, '{"cssSize":{"inputs":["styles.css"],"maxLines":0}}');
+  repo.commit();
+  repo.write(path, '{"lint":{"profile":"standards"}}');
+  repo.git("add", path);
+  const invalid = config();
+  expect(invalid.status).toBe(1);
+  expect(invalid.stdout).toContain("[invalid-setting] mantis.core.json:");
+  expect(invalid.stdout).toContain("cssSize.maxLines");
+  expect(invalid.stderr).toBe("");
+  expect(invoke(repo.root, "check", "comments").status).toBe(0);
+  repo.commit();
+  expect(config()).toEqual({ status: 0, stdout: "config: passed\n", stderr: "" });
+  expect(invoke(repo.root, "check", "config", "--base", "HEAD").status).toBe(2);
+});
+
+test("broken JSON is a config finding, but unreadable bytes cannot count as a completed check", () => {
+  using repo = repository();
+  const path = "mantis.core.json";
+  repo.write(path, "{");
+  repo.commit();
+  const syntax = invoke(repo.root, "check", "config");
+  expect(syntax.status).toBe(1);
+  expect(syntax.stdout).toContain("[invalid-json] mantis.core.json:");
+  expect(syntax.stderr).toBe("");
+  expect(invoke(repo.root, "check", "comments").status).toBe(2);
+  repo.write(path, new Uint8Array([255]));
+  repo.commit();
+  const unreadable = invoke(repo.root, "check", "config");
+  expect(unreadable.status).toBe(2);
+  expect(unreadable.stdout).toBe("");
+  expect(unreadable.stderr).toContain(path);
+});
+
 test("the installed command distinguishes a skipped change, a clean tree and a new violation", () => {
   using repo = repository();
   repo.write("file.ts", "const value = 1;\n");

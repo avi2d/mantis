@@ -1,5 +1,7 @@
 import * as v from "valibot";
 
+export const configPath = "mantis.core.json";
+
 export const jsonObject = v.pipe(v.unknown(), v.check(value =>
   typeof value === "object" && value !== null && !Array.isArray(value)));
 

@@ -3,14 +3,20 @@ import type { Scope } from "../git/snapshot";
 
 type Invocation =
   | { readonly kind: "help" }
+  | { readonly kind: "config" }
   | { readonly kind: "comments"; readonly scope: Scope }
   | { readonly kind: "invalid"; readonly reason: string };
 
 export function parseInvocation(args: readonly string[]): Invocation {
   const [command, check, ...flags] = args;
   if (command === "--help" && args.length === 1) return { kind: "help" };
+  if (command === "check" && check === "config") {
+    return flags.length === 0
+      ? { kind: "config" }
+      : { kind: "invalid", reason: "Use mantis check config without options. It checks the file at HEAD." };
+  }
   if (command !== "check" || check !== "comments") {
-    return { kind: "invalid", reason: "Use mantis check comments or mantis --help." };
+    return { kind: "invalid", reason: "Use mantis check comments, mantis check config or mantis --help." };
   }
 
   const option = { type: "string", multiple: true } as const;

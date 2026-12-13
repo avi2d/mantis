@@ -36,6 +36,10 @@ function readTree(directory: string, revision: string, only?: string) {
   return entries;
 }
 
+export function headEntry(directory: string, path: string) {
+  return readTree(directory, resolveHead(directory), path).get(path);
+}
+
 function mergeBase(directory: string, base: string, head: string) {
   const history = "Change scope requires full Git history.";
   if (gitText(directory, ["rev-parse", "--is-shallow-repository"], history) !== "false\n") {

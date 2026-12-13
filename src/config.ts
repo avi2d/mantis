@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { comments } from "./comments/settings";
 import type { CheckResult } from "./result";
-import { jsonObject, repoPath, section } from "./settings";
+import { configPath, jsonObject, repoPath, section } from "./settings";
 
 const input = v.pipe(repoPath, v.regex(/^(?![!])[^{}[\]]+$/u));
 const inputs = v.pipe(v.array(input), v.nonEmpty());
@@ -57,6 +57,7 @@ export function checkConfig(value: unknown): CheckResult {
     status: "failed",
     findings: [{
       rule: "invalid-setting",
+      location: { path: configPath },
       problem: path ? "Invalid setting at " + path + "." : "Invalid configuration.",
       fix: "Remove unknown keys and supply values that match the settings schema.",
     }],

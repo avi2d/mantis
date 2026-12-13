@@ -1,7 +1,8 @@
 import { createCommentCheck } from "../comments/check";
 import type { CheckResult, Run } from "../result";
+import { configPath } from "../settings";
 import { GitInputError, readBlobs } from "./objects";
-import { readConfig, settings } from "./settings";
+import { readConfig } from "./settings";
 import { snapshot, type Scope } from "./snapshot";
 
 const check = "comments";
@@ -12,7 +13,7 @@ function unreadable(path: string): CheckResult {
 
 export function checkGitComments(directory: string, scope: Scope = { kind: "tree" }): Run {
   try {
-    const snapshotData = snapshot(directory, scope, settings);
+    const snapshotData = snapshot(directory, scope, configPath);
     const config = readConfig(directory, snapshotData.config);
     if (config.kind === "malformed") return [{ check, status: "refused", reason: config.problem }];
     const run = createCommentCheck(config.kind === "loaded" ? config.value : {});
