@@ -6,6 +6,24 @@ const source = { path: "source.ts", text: "// APP-8" };
 const comments = { trackerKeyPrefixes: ["APP"] };
 const cssSize = { inputs: ["styles/**/*.css"], maxLines: 50 };
 
+test("document assignments cannot repeat a path or name an unknown template", () => {
+  const section = { path: "notes.md", template: "reference" };
+  const adrIndex = { directory: "docs/adr", index: "docs/index.md" };
+  expect(checkConfig({ adrIndex, docs: { templates: [section] } }).status).toBe("passed");
+  for (const templates of [[section, { ...section, template: "adr" }], [{ ...section, template: "note" }]]) {
+    expect(checkConfig({ docs: { templates } }).status).toBe("failed");
+  }
+  expect(checkConfig({ adrIndex: { ...adrIndex, directory: "../docs" } }).status).toBe("failed");
+});
+
+test("copy budgets cannot select an empty input or use a fractional limit", () => {
+  const copy = { inputs: ["docs/**/*.md"], maxSentenceWords: 16 };
+  expect(checkConfig({ copy }).status).toBe("passed");
+  for (const invalid of [{ inputs: [] }, { inputs: ["!draft.md"] }, { maxSentenceWords: 0.5 }]) {
+    expect(checkConfig({ copy: { ...copy, ...invalid } }).status).toBe("failed");
+  }
+});
+
 test("full validation does not reject the lint policies of Harness, Dotfiles or Orc", () => {
   const profile = "standards";
   for (const config of [

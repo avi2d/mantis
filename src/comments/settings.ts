@@ -1,11 +1,11 @@
 import * as v from "valibot";
-import { jsonObject, repoPath } from "../settings";
+import { jsonObject, repoPath, section } from "../settings";
 
 const prefix = v.pipe(v.string(), v.regex(/^[A-Za-z][A-Za-z0-9_-]*$/));
-export const comments = v.exactOptional(v.pipe(jsonObject, v.strictObject({
+export const comments = section({
   generatedFiles: v.exactOptional(v.array(repoPath)),
   trackerKeyPrefixes: v.exactOptional(v.array(prefix)),
-})));
+});
 
 const selection = v.pipe(jsonObject, v.object({ comments }));
 
