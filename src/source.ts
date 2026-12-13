@@ -13,7 +13,7 @@ export type ParsedComment = {
   readonly statementEnd: number | undefined;
 };
 
-const license = /(?:^|\n)[\t *!]*(?:copyright\b|spdx-license-identifier:|all rights reserved\b|licen[cs]ed under\b|permission is hereby granted\b)/i;
+const license = /(?:^|\n)[\t *!]*(?:@preserve[\t ]+)?(?:@license\b|copyright\b|spdx-license-identifier:|all rights reserved\b|licen[cs]ed under\b|permission is hereby granted\b)/i;
 
 export function language(path: string) {
   if (/\.d\.[cm]?ts$/.test(path)) return "declaration";

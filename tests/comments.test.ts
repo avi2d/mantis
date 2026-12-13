@@ -61,6 +61,14 @@ test("an invalid proposal cannot pass and an invalid original cannot hide a new 
   });
 });
 
+test("a license tag only exempts a header, not a doc block after code", () => {
+  const license = "/" + "** @license MIT */";
+  const text = [license, "const n = 1;", license].join("\n");
+  expect(inspectComments({ path, text }, policy)).toMatchObject({
+    status: "checked", findings: [{ line: 3, rule: "doc-block" }],
+  });
+});
+
 test("strings, JSX text, and a license header do not produce comment findings", () => {
   const text = ["/" + "** SPDX-License-Identifier: MIT */", "const s = " + JSON.stringify(pointer) + ";",
     "const ui = <div>" + directive + "</div>;"].join("\n");
