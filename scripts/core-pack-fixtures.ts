@@ -45,6 +45,7 @@ export async function recordPointersFixture({ commit, check, git }: FixtureRepo)
     ["does not miss a decision record path", "docs/adr/3.md", true],
     ["does not miss a repository issue shorthand", "owner/repo#12", true],
     ["does not miss an issue reference", "issue #12", true],
+    ["does not miss a numbered ticket", "Ticket #23", true],
     ["does not miss a PR reference", "PR #12", true],
     ["does not miss a fixes reference", "fixes #12", true],
     ["does not miss a closes reference", "closes #12", true],
@@ -109,6 +110,9 @@ export async function commentsFixture({ commit, check }: FixtureRepo): Promise<v
   await commit({ "source.ts": 'export const text = "// @ts-ignore";\n' + directive });
   await check("rejects a real suppression without flagging the same text in a string", comments,
     finding(findingReport("source.ts", 2, "suppression", suppression)));
+
+  await commit({ "source.ts": "/** @license MIT */\nexport const ok = 1;\n" });
+  await check("does not mistake a license tag for a doc block", comments, clean("tree", 1));
 
   await commit({
     "source.ts": "/**\n * Copyright (c) 2026 Pack fixture\n * SPDX-License-Identifier: MIT\n */\nexport const ok = 1;\n",
