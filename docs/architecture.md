@@ -40,13 +40,19 @@ Neither caller needs the other to run.
 
 The comment rule needs the full source to tell comments from strings.
 Change scope judges new or modified comments, not every comment in a touched file.
-Both callers must agree on changed ranges, renames, generated paths, tracker keys and license headers.
+Both callers must agree on changed comments, renames, generated paths, tracker keys, and license headers.
 The same offending comment must yield the same rule, path and line.
 Harness controls access to the original file and makes the write decision.
 
 A single check validates its own settings.
 A separate whole-configuration check rejects unknown keys and invalid settings in CI.
 Malformed input or invalid settings for the requested check must never turn into a pass.
+
+The internal [configuration check](../src/config.ts) recognizes only `comments` and `cssSize` so far.
+It reports an invalid setting as a finding because the setting itself is under review.
+The [comment check](../src/comments/check.ts) uses the same [comment schema](../src/comments/settings.ts) but ignores unrelated sections.
+It refuses invalid comment settings because it cannot determine which policy applies.
+The [settings tests](../tests/settings.test.ts) exercise both outcomes on the same input.
 
 ### Comment evidence
 
@@ -63,11 +69,26 @@ The rule needs no physical path, repository root or permission to write.
 | Deletion | Original path and no destination | Skip because there is no proposed source |
 
 An absent file and an empty file are distinct.
-For edits, both adapters need the same definition of changed lines, including a deletion inside a comment.
+The [comparison](../src/comments/changes.ts) matches parsed comments by text, comment kind, and license status.
+It uses surrounding code to tell repeated copies apart.
+Deleting a line inside a comment changes it.
+Editing code beside an otherwise unchanged comment does not.
 Report the opening line of the comment in the proposed text, counting from one.
 A parse error on an applicable file is a refusal.
 An exact generated path can skip parsing only if the caller's effective policy allows the exclusion.
 A skip is not permission to write.
+
+### Why line changes alone miss violations
+
+Removing the delimiters of a template literal can turn a line of string text into a suppression without touching that line.
+Inserting code before a license block can turn the block into an ordinary documentation comment.
+The [edit tests](../tests/comment-changes.test.ts) cover both cases.
+
+The rule parses the proposed source first.
+If there are no violations, it needs no original parse.
+Otherwise, an edit to an applicable source needs a readable original to distinguish an old violation from a new one.
+If that comparison is impossible, the rule refuses the check.
+A rename from an excluded path to an applicable one requires a whole-file check.
 
 ### Comparison with the published CLI
 
@@ -97,7 +118,7 @@ Do not grant an edit exemption just because a repository declares a generated fi
 
 | Question | Required evidence | Mistake to reject |
 | --- | --- | --- |
-| Did the edit introduce a banned comment? | Full source and changed ranges | Treating a string as a comment or reporting unchanged text |
+| Did the edit introduce a banned comment? | Full proposed source and the original for comparison when needed | Treating a string as a comment or reporting unchanged text |
 | Did a link break? | Documents, headings and target paths at both revisions | Missing a broken link in an unchanged document |
 | Did duplication grow? | Comparable reports for the selected inputs under the same policy | Scanning changed files alone and missing a match elsewhere |
 | Did a commit expose a secret? | Every relevant patch, including merge changes | Looking only at the final diff |
@@ -144,6 +165,7 @@ The [report tests](../tests/report.test.ts) exercise the stream and exit rules i
 
 ### Decided by the agent
 
+- Compare parsed comments because line changes alone miss changes in syntax and license status.
 - Keep the previous implementation in Git history as a comparison point, not a dependency of the rebuild.
 - Use the published package and consumer behavior as evidence because workspace tests cannot prove what a caller installs.
 

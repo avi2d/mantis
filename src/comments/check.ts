@@ -1,13 +1,15 @@
-import { parse, type ParserOptions } from "@babel/parser";
 import type { CheckResult, Finding } from "../result";
+import { changedComments } from "./changes";
 import { commentSettings } from "./settings";
+import { language, parseComments, type ParsedComment, type Source } from "./source";
 
-type Source = { readonly path: string; readonly text: string };
+type Evidence =
+  | (Source & { readonly original?: Source; readonly deleted?: never })
+  | { readonly deleted: string; readonly path?: never; readonly text?: never; readonly original?: never };
 
 const suppression = /(?:@ts-(?:expect-error|ignore|nocheck)|\b(?:eslint|oxlint|stylelint)-disable(?:-\w+)*|\b(?:biome|prettier)-ignore\b|\bjscpd:ignore\b)/;
 const record = /\bADR[\s-]\d+\b|\bdocs\/adr\b/;
 const issue = /\b(?:issue|pr|fixes|closes)\s+#\d+\b|\b[\w.-]+\/[\w.-]+#\d+\b|\bhttps?:\/\/[^\s]+\/(?:issues|pull)\/\d+\b/i;
-const license = /(?:^|\n)[\t *!]*(?:copyright\b|spdx-license-identifier:|all rights reserved\b|licen[cs]ed under\b|permission is hereby granted\b)/i;
 
 const messages = {
   suppression: {
@@ -24,49 +26,53 @@ const messages = {
   },
 };
 
-function parseSource({ path, text }: Source) {
-  const typescript = /\.(?:[cm]?ts|tsx)$/.test(path);
-  const plugins: NonNullable<ParserOptions["plugins"]> = ["decorators-legacy"];
-  if (typescript) plugins.push(["typescript", { dts: /\.d\.[cm]?ts$/.test(path) }]);
-  if (!typescript || path.endsWith(".tsx")) plugins.push("jsx");
-  try {
-    return parse(text, { sourceType: "unambiguous", plugins, attachComment: false, allowReturnOutsideFunction: !typescript });
-  } catch {
-    return undefined;
-  }
-}
-
 const check = "comments";
 
-export function checkComments(source: Source, config: unknown = {}): CheckResult {
+function violations({ block, value, licenseHeader }: ParsedComment, tracker: RegExp | undefined) {
+  const rules: (keyof typeof messages)[] = [];
+  if (suppression.test(value)) rules.push("suppression");
+  if (licenseHeader) return rules;
+  if (block && value.startsWith("*")) rules.push("doc-block");
+  if (record.test(value) || issue.test(value) || tracker?.test(value)) rules.push("record-pointer");
+  return rules;
+}
+
+export function checkComments(evidence: Evidence, config: unknown = {}): CheckResult {
   const settings = commentSettings(config);
   if (!settings) return { check, status: "refused", reason: "Invalid comment settings." };
-  const { path, text } = source;
+  if (evidence.deleted !== undefined) return { check, status: "skipped", reason: evidence.deleted + " was deleted." };
+
+  const { path, text, original } = evidence;
   if (settings.generatedFiles.has(path)) {
     return { check, status: "skipped", reason: path + " is declared generated." };
   }
-  if (!/\.(?:[cm]?[jt]s|[jt]sx)$/.test(path)) {
-    return { check, status: "skipped", reason: "Not a JavaScript or TypeScript file." };
+  const mode = language(path);
+  if (!mode) return { check, status: "skipped", reason: "Not a JavaScript or TypeScript file." };
+  const previousMode = original && !settings.generatedFiles.has(original.path) ? language(original.path) : undefined;
+  if (previousMode === mode && original?.text === text) {
+    return { check, status: "skipped", reason: "No changes to " + path + "." };
   }
-  const ast = parseSource(source);
-  if (!ast?.comments) return { check, status: "refused", reason: "Could not parse " + path + "." };
+
+  const comments = parseComments(evidence);
+  if (!comments) return { check, status: "refused", reason: "Could not parse " + path + "." };
+  const candidates = comments.flatMap(comment =>
+    violations(comment, settings.tracker).map(rule => ({ comment, rule })));
+  if (!candidates.length) return { check, status: "passed" };
+
+  let changed: ReadonlySet<ParsedComment> | undefined;
+  if (original && previousMode) {
+    const previous = parseComments(original);
+    if (!previous) {
+      return { check, status: "refused", reason: "Cannot compare comments. Could not parse the original " + original.path + "." };
+    }
+    if (previous.length) changed = changedComments({ text: original.text, comments: previous }, { text, comments });
+  }
 
   const findings: Finding[] = [];
-  let headerEnd: number | undefined = ast.program.interpreter?.end ?? 0;
-  for (const { type, value, loc } of ast.comments) {
-    if (!loc) return { check, status: "refused", reason: "Could not locate a comment in " + path + "." };
-    const header: boolean = headerEnd !== undefined && text.slice(headerEnd, loc.start.index).trim() === "";
-    headerEnd = header ? loc.end.index : undefined;
-    function report(rule: keyof typeof messages) {
-      findings.push({ rule, ...messages[rule], location: { path, line } });
-    }
-    const line = loc.start.line;
-    if (suppression.test(value)) report("suppression");
-    if (header && license.test(value)) continue;
-    if (type === "CommentBlock" && value.startsWith("*")) report("doc-block");
-    if (record.test(value) || issue.test(value) || settings.tracker?.test(value)) report("record-pointer");
+  for (const { comment, rule } of candidates) {
+    if (changed && !changed.has(comment)) continue;
+    findings.push({ rule, ...messages[rule], location: { path, line: comment.line } });
   }
-
   const [first, ...rest] = findings;
   return first
     ? { check, status: "failed", findings: [first, ...rest] }
