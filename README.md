@@ -35,9 +35,7 @@ Run the checks from the workspace root:
   `scripts/lint-base.sh` holds this fallback for Mantis's own lint scripts only, and `bun run mantis lint` without `--base` still checks the committed tree.
 - Run `bun run typecheck` for TypeScript and the Checks Effect diagnostics.
 - Run `bun run test` for the Checks test runner.
-- Run `bun run check:checks-contract` to reproduce the observations about the published Checks package.
 - Run `bun run check:browser-pack` to install the Browser tarball with npm, download Chromium, and check the installed command against the pilot fixtures.
-- Run `bun run check:browser-adapters` to print a report-only comparison of the installed Browser commands.
 - Run `bun run check:core-pack` to install the Core tarball with npm outside the workspace and exercise the installed command.
 
 ## Check committed files with Core
@@ -95,5 +93,4 @@ Neither has a workspace package.
 ## Related topics
 
 - [Browser pilot acceptance criteria](docs/browser-pilot.md)
-- [Checks browser contract](docs/checks-browser-contract.md)
 - [Core acceptance](docs/core-acceptance.md)

@@ -11,23 +11,9 @@ The Browser pilot checks built sites with the installed Browser tarball.
 - Browser is the only direct dependency in the pack consumer.
 - Browser's dependency tree includes Playwright and axe-core, with no other Mantis package or Checks.
 - The bin, root import, and `/hooks` import resolve inside the installed copy.
-- The [Checks browser record](checks-browser-contract.md) can be reproduced from the published Checks tarball.
-- The workspace passes its CI checks with no change to Checks or its consumers.
 
-## Adapter comparison
+## Documentation changes
 
-`bun run check:browser-adapters` installs the published Checks tarball and the locally packed Browser tarball in separate scratch consumers.
-The commands read the same Git history, site files, and hook script.
-Both commands run under the same Bun executable.
-For each fixture, the comparison prints JSON containing both exit codes, standard output, standard error, and elapsed milliseconds.
-The `differences` fields identify unequal exit codes and output streams, plus the Mantis-minus-Checks elapsed time.
-Differences do not fail the comparison.
-Setup or command-launch failures still fail the run.
-The comparison is not part of `bun run build`.
-
-The fixtures cover docs-only changes, missing plans, empty shards with and without missing pages, and a hook with no callable checks export.
-
-Checks needs a pull request event for the docs-only skip.
 `mantis-browser check` takes the base ref through `--base` and compares the merge base with `HEAD`.
 The skip applies when the diff is nonempty and every changed file is Markdown at the root or under `docs/`.
 The `.md` extension is case-insensitive, but the `docs/` directory name is case-sensitive.
@@ -412,7 +398,6 @@ The failing fixture names the route, the viewport, the threshold, and the measur
 The missing baseline fixture names the baseline file.
 Each fixture also runs with no pixel field, which skips the check.
 For each pixel fixture, the check logs the command time difference with the pixel check on and off.
-These assertions do not depend on Checks or the adapter comparison.
 
 The Linux `static` job runs the pack check through `bun run build`.
 The `browser-macos` job runs the same pack check on macOS on pushes to `main` and manual dispatches, not on pull requests.
@@ -422,7 +407,3 @@ The CI `checks` job accepts the macOS job's skip on pull requests and requires i
 
 - Run the packed Browser package on real consumer inputs and verify the result against the consumer's stated requirements.
 - When choosing between designs, compare setup steps and run time on the same inputs.
-
-The Checks record is evidence, not a required interface or a parity gate.
-Browser defines its own commands, config, reports, and CI entry points.
-The pilot does not add Checks shims or aliases.
