@@ -6,6 +6,21 @@ const source = { path: "source.ts", text: "// APP-8" };
 const comments = { trackerKeyPrefixes: ["APP"] };
 const cssSize = { inputs: ["styles/**/*.css"], maxLines: 50 };
 
+test("acknowledgements cannot repeat a package and advisory pair or expire on a nonexistent day", () => {
+  const entry = { package: "@org/tool", id: "GHSA-test-0001", expiresOn: "2028-02-29", reason: "No production use." };
+  const differentPackage = { ...entry, package: "other" };
+  expect(checkConfig({ advisories: { acknowledgements: [entry, differentPackage] } }).status).toBe("passed");
+  for (const acknowledgements of [
+    [entry, { ...entry, reason: "Another use." }],
+    [{ ...entry, expiresOn: "2030-02-29" }],
+    [{ ...entry, reason: "   " }],
+    [{ ...entry, package: "wrong/name" }],
+    [{ ...entry, id: "bad id" }],
+  ]) {
+    expect(checkConfig({ advisories: { acknowledgements } }).status).toBe("failed");
+  }
+});
+
 test("document assignments cannot repeat a path or name an unknown template", () => {
   const section = { path: "notes.md", template: "reference" };
   const adrIndex = { directory: "docs/adr", index: "docs/index.md" };

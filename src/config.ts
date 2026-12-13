@@ -21,6 +21,22 @@ const docs = section({
   )),
 });
 
+const acknowledgement = v.strictObject({
+  package: v.pipe(v.string(), v.regex(/^(?:@[a-z\d._~-]+\/)?[a-z\d._~-]+$/i)),
+  id: v.pipe(v.string(), v.regex(/^[a-z\d][a-z\d._-]*$/i)),
+  expiresOn: v.pipe(v.string(), v.isoDate(), v.check(value => {
+    const date = new Date(value);
+    return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+  })),
+  reason: v.pipe(v.string(), v.regex(/\S/u)),
+});
+const advisories = section({
+  acknowledgements: v.exactOptional(v.pipe(
+    v.array(acknowledgement),
+    v.check(items => new Set(items.map(item => item.package + ":" + item.id)).size === items.length),
+  )),
+});
+
 const gate = v.picklist([
   "adr-index", "advisories", "comments", "copy", "css-size", "docs", "repetition", "secrets", "suppressions",
 ]);
@@ -29,7 +45,7 @@ const lint = section({
   gates: v.exactOptional(v.pipe(v.array(gate), v.check(gates => new Set(gates).size === gates.length))),
 });
 
-const config = v.pipe(jsonObject, v.strictObject({ adrIndex, comments, copy, cssSize, docs, lint }));
+const config = v.pipe(jsonObject, v.strictObject({ adrIndex, advisories, comments, copy, cssSize, docs, lint }));
 
 export function checkConfig(value: unknown): CheckResult {
   const check = "config";
