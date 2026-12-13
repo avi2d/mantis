@@ -21,8 +21,9 @@ export function language(path: string) {
   return undefined;
 }
 
-function parseSource({ path, text }: Source) {
-  const mode = language(path);
+type Language = NonNullable<ReturnType<typeof language>>;
+
+function parseSource(mode: Language, text: string) {
   const typescript = mode !== "javascript";
   const plugins: NonNullable<ParserOptions["plugins"]> = ["decorators-legacy"];
   if (typescript) plugins.push(["typescript", { dts: mode === "declaration" }]);
@@ -34,8 +35,8 @@ function parseSource({ path, text }: Source) {
   }
 }
 
-export function parseComments(source: Source): ParsedComment[] | undefined {
-  const ast = parseSource(source);
+function parseComments(mode: Language, text: string): readonly ParsedComment[] | undefined {
+  const ast = parseSource(mode, text);
   if (!ast?.comments) return undefined;
   const comments: ParsedComment[] = [];
   let headerEnd: number | undefined = ast.program.interpreter?.end ?? 0;
@@ -43,7 +44,7 @@ export function parseComments(source: Source): ParsedComment[] | undefined {
     if (!loc) return undefined;
     const start = loc.start.index;
     const end = loc.end.index;
-    const header: boolean = headerEnd !== undefined && source.text.slice(headerEnd, start).trim() === "";
+    const header: boolean = headerEnd !== undefined && text.slice(headerEnd, start).trim() === "";
     headerEnd = header ? end : undefined;
     comments.push({
       value, block: type === "CommentBlock", licenseHeader: header && license.test(value),
@@ -51,4 +52,20 @@ export function parseComments(source: Source): ParsedComment[] | undefined {
     });
   }
   return comments;
+}
+
+export function createCommentParser() {
+  const byMode = new Map<Language, Map<string, readonly ParsedComment[] | null>>();
+  return (mode: Language, text: string) => {
+    let cache = byMode.get(mode);
+    if (!cache) {
+      cache = new Map();
+      byMode.set(mode, cache);
+    }
+    const cached = cache.get(text);
+    if (cached !== undefined) return cached;
+    const comments = parseComments(mode, text) ?? null;
+    cache.set(text, comments);
+    return comments;
+  };
 }

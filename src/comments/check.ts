@@ -1,7 +1,7 @@
 import type { CheckResult, Finding } from "../result";
 import { changedComments } from "./changes";
 import { commentSettings } from "./settings";
-import { language, parseComments, type ParsedComment, type Source } from "./source";
+import { createCommentParser, language, type ParsedComment, type Source } from "./source";
 
 type Evidence =
   | (Source & { readonly original?: Source; readonly deleted?: never })
@@ -38,8 +38,21 @@ function violations({ block, value, licenseHeader }: ParsedComment, tracker: Reg
 }
 
 export function checkComments(evidence: Evidence, config: unknown = {}): CheckResult {
+  return createCommentCheck(config)(evidence);
+}
+
+export function createCommentCheck(config: unknown = {}): (evidence: Evidence) => CheckResult {
   const settings = commentSettings(config);
-  if (!settings) return { check, status: "refused", reason: "Invalid comment settings." };
+  if (!settings) return () => ({ check, status: "refused", reason: "Invalid comment settings." });
+  const parse = createCommentParser();
+  return evidence => checkFile(evidence, settings, parse);
+}
+
+function checkFile(
+  evidence: Evidence,
+  settings: NonNullable<ReturnType<typeof commentSettings>>,
+  parse: ReturnType<typeof createCommentParser>,
+): CheckResult {
   if (evidence.deleted !== undefined) return { check, status: "skipped", reason: evidence.deleted + " was deleted." };
 
   const { path, text, original } = evidence;
@@ -53,7 +66,7 @@ export function checkComments(evidence: Evidence, config: unknown = {}): CheckRe
     return { check, status: "skipped", reason: "No changes to " + path + "." };
   }
 
-  const comments = parseComments(evidence);
+  const comments = parse(mode, text);
   if (!comments) return { check, status: "refused", reason: "Could not parse " + path + "." };
   const candidates = comments.flatMap(comment =>
     violations(comment, settings.tracker).map(rule => ({ comment, rule })));
@@ -61,7 +74,7 @@ export function checkComments(evidence: Evidence, config: unknown = {}): CheckRe
 
   let changed: ReadonlySet<ParsedComment> | undefined;
   if (original && previousMode) {
-    const previous = parseComments(original);
+    const previous = parse(previousMode, original.text);
     if (!previous) {
       return { check, status: "refused", reason: "Cannot compare comments. Could not parse the original " + original.path + "." };
     }
