@@ -32,8 +32,8 @@ export function fields(text: string) {
   return text.slice(0, -1).split("\0");
 }
 
-export function readBlobs(directory: string, ids: ReadonlySet<string>) {
-  const blobs = new Map<string, string | undefined>();
+export function readBlobBytes(directory: string, ids: ReadonlySet<string>) {
+  const blobs = new Map<string, Uint8Array>();
   if (!ids.size) return blobs;
   const input = new TextEncoder().encode([...ids].join("\n") + "\n");
   const problem = "Could not read the committed files.";
@@ -48,13 +48,21 @@ export function readBlobs(directory: string, ids: ReadonlySet<string>) {
     const start = end + 1;
     const last = start + Number(match[2]);
     if (!Number.isSafeInteger(last) || output[last] !== 10) throw new GitInputError(problem);
-    try {
-      blobs.set(id, decoder.decode(output.subarray(start, last)));
-    } catch {
-      blobs.set(id, undefined);
-    }
+    blobs.set(id, output.subarray(start, last));
     offset = last + 1;
   }
   if (offset !== output.length) throw new GitInputError(problem);
   return blobs;
+}
+
+export function readBlobs(directory: string, ids: ReadonlySet<string>) {
+  const texts = new Map<string, string | undefined>();
+  for (const [id, bytes] of readBlobBytes(directory, ids)) {
+    try {
+      texts.set(id, decoder.decode(bytes));
+    } catch {
+      texts.set(id, undefined);
+    }
+  }
+  return texts;
 }

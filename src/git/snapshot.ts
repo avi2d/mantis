@@ -77,6 +77,21 @@ function changes(directory: string, base: string, head: string) {
   return files;
 }
 
+export function committedTrees(directory: string, scope: Scope) {
+  const revision = resolveHead(directory);
+  const head = readTree(directory, revision);
+  if (scope.kind === "tree") return { kind: "tree", head } as const;
+
+  const base = mergeBase(directory, scope.base, revision);
+  const renamedFrom = new Map<string, string>();
+  if (base === revision) return { kind: "change", head, before: head, renamedFrom } as const;
+  const before = readTree(directory, base);
+  for (const { path, original } of changes(directory, base, revision)) {
+    if (original && path !== original.path) renamedFrom.set(path, original.path);
+  }
+  return { kind: "change", head, before, renamedFrom } as const;
+}
+
 export function snapshot(directory: string, scope: Scope, configPath: string) {
   const head = resolveHead(directory);
   if (scope.kind === "change") {
