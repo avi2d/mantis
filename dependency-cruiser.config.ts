@@ -1,8 +1,10 @@
-import { defineConfig } from "@avi2dg/checks/dependency-cruiser";
+import { defineConfig } from "./packages/core/src/dependency-policy.ts";
 
 const bundledCore = "^packages/core/src/(?:advisories|advisory-report|advisory-settings|comments|comment-settings|config|markdown|html|write-schema|policy-settings|pr-description|repetition|secrets|suppressions)[.]ts$";
 
 export default defineConfig({
+  presets: ["typescript"],
+  options: { parser: "swc" },
   orphans: [
     "^packages/browser/src/(command|index)[.]ts$",
     "^packages/core/src/(command|write-schema|oxlint|knip|dependency-policy|oxlint-plugins/(bun-test|data-shape|effect-channel|readability))[.]ts$",

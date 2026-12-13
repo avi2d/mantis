@@ -1,5 +1,5 @@
 import type { Context, CreateRule, ESTree, Plugin } from "@oxlint/plugins";
-import { isFunction, propertyName } from "./ast";
+import { isFunction, propertyName } from "./ast.ts";
 
 const noThrow: CreateRule = {
   create(context) {

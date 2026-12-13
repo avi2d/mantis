@@ -1,5 +1,5 @@
 import type { CreateRule, ESTree, Plugin } from "@oxlint/plugins";
-import { propertyName } from "./ast";
+import { propertyName } from "./ast.ts";
 
 type Node = ESTree.Node;
 
