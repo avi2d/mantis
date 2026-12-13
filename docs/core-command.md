@@ -235,7 +235,9 @@ An unavailable binary or a failed scan is a refusal.
 
 Run `mantis check advisories` to scan the committed root `bun.lock`.
 Core refuses a missing lockfile or a lockfile that is not a regular file.
-OSV-Scanner checks the resolved package versions against the OSV database.
+OSV-Scanner checks resolved npm versions against the npm advisory database.
+That database does not cover Git commits.
+Core accepts pinned Git dependencies alongside npm packages but refuses a report that lists a Git vulnerability.
 It does not use the repository's OSV ignore policy or run dependency resolution.
 
 Run `mantis check advisories --base <ref>` to report package and advisory ID pairs that are new since the merge base or no longer acknowledged.
