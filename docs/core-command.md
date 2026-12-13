@@ -264,7 +264,10 @@ Core keeps the scanners and the database in `$XDG_CACHE_HOME/mantis-core`, or `~
 ## Config
 
 Core reads optional `mantis.core.json` from `HEAD` in either scope.
-It refuses unknown fields and duplicate gate names.
+The file must contain a JSON object.
+A standalone gate validates only its own section, including unknown fields in that section.
+For example, `mantis check comments` ignores an invalid `cssSize.inputs` but refuses a misspelled field under `comments`.
+Use `mantis lint` to validate the entire file, including unknown keys, duplicate gate names and settings for gates that are not enrolled.
 
 | Key | Value |
 | --- | --- |

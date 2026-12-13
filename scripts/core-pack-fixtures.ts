@@ -187,16 +187,32 @@ export async function configFixture({ commit, check }: FixtureRepo): Promise<voi
   await commit({ "mantis.core.json": '{"lint":{"gates":["comments"]}}' });
   await check("does not skip a gate explicitly enrolled in lint", ["lint"], clean("tree", 1));
 
+  await commit({ "mantis.core.json": '{"lint":{"gates":["comments"]},"cssSize":{"inputs":42,"maxLines":100}}' });
+  await check("an invalid CSS input cannot block a standalone comment check", comments, clean("tree", 1));
+  const cssError = refused('mantis.core.json has an invalid value at "cssSize.inputs". See the Core config schema.');
+  await check("the CSS check cannot ignore its own invalid inputs", ["check", "css-size"], cssError);
+  await check("lint cannot ignore invalid settings for an unenrolled gate", ["lint"], cssError);
+
+  await commit({ "mantis.core.json": "{" });
+  await check("a standalone gate cannot ignore malformed JSON", comments, refused("mantis.core.json is not valid JSON."));
+  await commit({ "mantis.core.json": "[]" });
+  await check("a standalone gate cannot treat an array as empty settings", comments,
+    refused("mantis.core.json has an invalid value. See the Core config schema."));
+  await commit({ "mantis.core.json": '{"comments":{"unknown":true}}' });
+  const unknown = refused('mantis.core.json has an invalid value at "comments.unknown". See the Core config schema.');
+  await check("comments cannot ignore unknown fields in its own settings", comments, unknown);
+  await check("lint cannot ignore unknown comment settings", ["lint"], unknown);
+
   const invalid = [
-    ["refuses malformed JSON even for a standalone gate", "{", "mantis.core.json is not valid JSON."],
+    ["does not silently ignore unknown top-level fields", '{"typo":true}', 'typo'],
     ["does not run a gate twice when listed twice", '{"lint":{"gates":["comments","comments"]}}', 'lint.gates'],
-    ["does not silently ignore unknown config fields", '{"comments":{"unknown":true}}', 'comments.unknown'],
     ["does not accept a gate outside this release", '{"lint":{"gates":["not-a-gate"]}}', 'lint.gates.0'],
   ] as const;
   for (const [name, source, problem] of invalid) {
     await commit({ "mantis.core.json": source });
-    const message = source === "{" ? problem : `mantis.core.json has an invalid value at "${problem}". See the Core config schema.`;
-    await check(name, comments, refused(message));
+    const error = refused(`mantis.core.json has an invalid value at "${problem}". See the Core config schema.`);
+    await check(name, ["lint"], error);
+    await check(`${problem} cannot block a standalone comment check`, comments, clean("tree", 1));
   }
 }
 

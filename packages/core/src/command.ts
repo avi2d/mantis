@@ -7,14 +7,14 @@ import { gateNames, isGateName, lintProfiles, loadGate, type GateName } from "./
 import { configPath } from "./settings-change";
 import { readSnapshot, regularFile, type Snapshot } from "./snapshot";
 
-async function readConfig(snapshot: Snapshot): Promise<Config> {
+async function readConfig(snapshot: Snapshot, gate: GateName | undefined): Promise<Config> {
   const entry = snapshot.entries.get(configPath);
   if (!entry) return {};
   if (!regularFile(entry)) throw new Error("mantis.core.json must be a regular file at HEAD.");
   const { decodeConfig } = await import("./config");
   const source = snapshot.read(new Map([[configPath, entry]])).get(configPath);
   if (source === undefined) throw new Error("Could not read mantis.core.json at HEAD.");
-  return decodeConfig(source);
+  return decodeConfig(source, gate);
 }
 
 function selectedGates(gate: GateName | undefined, config: Config): readonly GateName[] {
@@ -93,7 +93,7 @@ async function execute(args: readonly string[]): Promise<CommandResult> {
     const gate = invocation.kind === "check" ? invocation.gate : undefined;
     if (gate !== undefined && !isGateName(gate)) throw new Error(`Unknown gate ${JSON.stringify(gate)}. Use mantis --help.`);
     const snapshot = readSnapshot(process.cwd(), invocation.scope);
-    const config = await readConfig(snapshot);
+    const config = await readConfig(snapshot, gate);
     const output: RunOutput = { notes: [], findings: [], refusals: [] };
     for (const name of selectedGates(gate, config)) await runGate(name, snapshot, config, output);
     return summarize(output, invocation.kind === "lint");
