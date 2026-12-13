@@ -60,7 +60,7 @@
     "effect": "4.1.6",
     "github-slugger": "2.0.0",
     "knip": "6.48.0",
-    "mantis-toolkit": "github:avi2d/mantis#7c2225477012d0f9d138c171931574246fe7b517",
+    "mantis-toolkit": "github:avi2d/mantis#651455fa3071fe8c7de60cc5e4823adc2e634653",
     "mdast-util-from-markdown": "2.0.2",
     "mdast-util-gfm-table": "2.0.1",
     "micromark-extension-gfm-table": "2.1.2",

@@ -115,8 +115,9 @@ Unreadable source is a refusal.
 | `doc-block` | Comments that open with `/**`, except license headers. |
 
 Record pointers include uppercase `ADR-3` or `ADR 3`, `docs/adr` paths, `owner/repo#12`, and full issue or pull request URLs.
-Issue numbers need a repository name or an issue context such as `issue #12`, `PR #12`, `fixes #12`, or `closes #12`.
-The gate accepts ordinary prose such as `#000 on #fff`, `step #2 runs first`, and `adr 3 of the ladder`.
+A number needs a repository name or context such as `issue #12`, `ticket 12`, `Ticket #23`, `issues/42`, `PR #12`, `fixes #12`, or `closes #12`.
+The gate accepts `@license` in a file header but not in a doc block after code.
+It accepts ordinary prose such as `#000 on #fff`, `step #2 runs first`, and `adr 3 of the ladder`.
 
 ## Docs
 
