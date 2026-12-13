@@ -166,6 +166,21 @@ The [installed scanner tests](../tests/installed-repetition.test.ts) count calls
 With `mantis check repetition --base HEAD`, the installed rebuild called jscpd 5.4.3 once where Core 0.3.0 called it twice.
 Both examined 62 TypeScript files in Dotfiles at `6bbd88d` and 1,352 in Orc at `dd593117`.
 
+### When a limit changes without a file edit
+
+Lowering a limit can put an unchanged file over it.
+The [Git adapter](../src/git/budget.ts) compares the settings for the requested check at the merge base and `HEAD`.
+If the settings differ, it checks every selected file at `HEAD`.
+An edit to an unrelated section does not widen the check.
+Every input pattern must match a tracked file of the right kind.
+Deleting the last match causes a refusal.
+
+`mantis check css-size` counts physical lines, including blank lines.
+A final line break ends the last line without adding another.
+`mantis check copy` measures sentences in Markdown and HTML.
+A link destination in Markdown can be visible text in HTML.
+The [budget checks](../src/budget/check.ts) therefore share a measurement only within one format and keep each file's path.
+
 ### Why Markdown can change a page
 
 A build can turn `docs/start.md` into the page at `/start/`.
@@ -199,6 +214,7 @@ Callers must not infer that a check ran from exit 0 alone.
 The internal [result types](../src/result.ts) require a nonempty run and at least one finding for a failed check.
 The enclosing outcome names the check once for all its findings.
 The [terminal renderer](../src/cli/report.ts) puts refusals on standard error and the other outcomes on standard output.
+If one file passes and another fails, the renderer counts the files that passed without declaring the check a success.
 It escapes Unicode control and format characters and line and paragraph separators without changing the evidence.
 For example, the renderer prints a zero width space in a filename as `\u{200b}`.
 The [type checks](../tests/result.test.ts) need TypeScript, since Bun executes tests without checking types.

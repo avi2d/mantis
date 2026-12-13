@@ -50,6 +50,74 @@ test("a missing optional scanner cannot block comments or pass repetition", () =
   expect(result.stderr).toContain("Install jscpd");
 });
 
+test("CSS counts blank lines but not a trailing CRLF or files outside the declared patterns", () => {
+  using repo = repository();
+  const policy = (maxLines: number) => JSON.stringify({ cssSize: { inputs: ["*.css", "style.css"], maxLines } });
+  repo.write("mantis.core.json", policy(2));
+  repo.write("empty.css", "");
+  repo.write("style.css", "a {}\r\n\r\nb {}");
+  repo.write("other.txt", "a\nb\nc\n");
+  repo.commit();
+  const check = (...args: string[]) => invoke(repo.root, "check", "css-size", ...args);
+  const over = check();
+  expect(over.status).toBe(1);
+  expect(over.stdout.match(/\[line-limit\]/g)).toHaveLength(1);
+  expect(over.stdout).toContain("style.css:3:");
+  repo.write("style.css", "a {}\r\nb {}\r\n");
+  const base = repo.commit();
+  expect(check().stdout).toBe("css-size: passed (2 files)\n");
+  repo.write("mantis.core.json", policy(1));
+  repo.commit();
+  repo.write("style.css", "");
+  const reduced = check("--base", base);
+  expect(reduced.status).toBe(1);
+  expect(reduced.stdout).toContain("style.css:2:");
+});
+
+test("HTML and Markdown do not count code, destinations or neighboring table cells as prose", () => {
+  using repo = repository();
+  const policy = (maxSentenceWords: number) => JSON.stringify({
+    copy: { inputs: ["*.md", "*.htm*"], maxSentenceWords }, cssSize: { maxLines: 0 },
+  });
+  repo.write("mantis.core.json", policy(5));
+  repo.write("guide.md", "# Guide\n\nOne **two** [three](remote.md) four five.\n\n"
+    + "One two <code>skip these words</code> three <kbd>Ctrl</kbd> four five.\n\n"
+    + "| Key | Value |\n| --- | --- |\n| Note | One two three four five |\n");
+  repo.write("info.html", "<p>One <em>two</em> three four five.</p><script>Do not count the script text.</script>");
+  const base = repo.commit();
+  const check = (...args: string[]) => invoke(repo.root, "check", "copy", ...args);
+  expect(check().stdout).toBe("copy: passed (2 files)\n");
+  repo.write("mantis.core.json", policy(4));
+  repo.commit();
+  const reduced = check("--base", base);
+  expect(reduced.status).toBe(1);
+  expect(reduced.stdout.match(/\[sentence-length\] [^:]+:\d+:/g)).toEqual([
+    "[sentence-length] guide.md:3:", "[sentence-length] guide.md:5:",
+    "[sentence-length] guide.md:9:", "[sentence-length] info.html:1:",
+  ]);
+  repo.git("rm", "info.html");
+  repo.commit();
+  const missing = check("--base", "HEAD^");
+  expect(missing.status).toBe(2);
+  expect(missing.stderr).toContain("*.htm*");
+});
+
+test("identical bytes keep separate paths and cannot share a measurement across languages", () => {
+  using repo = repository();
+  const policy = { copy: { inputs: ["*"], maxSentenceWords: 2 } };
+  repo.write("mantis.core.json", JSON.stringify(policy));
+  for (const name of ["a.md", "b.html", "c.htm"]) repo.write(name, "[Two words](url)");
+  const base = repo.commit();
+  const result = invoke(repo.root, "check", "copy");
+  expect(result.status).toBe(1);
+  expect(result.stdout).not.toContain("a.md:");
+  expect(result.stdout).toContain("b.html:1:");
+  expect(result.stdout).toContain("c.htm:1:");
+  repo.write("mantis.core.json", JSON.stringify({ ...policy, comments: {} }));
+  repo.commit();
+  expect(invoke(repo.root, "check", "copy", "--base", base).stdout).toContain("skipped:");
+});
+
 test("config checks the committed policy, not staged fixes or only the settings comments use", () => {
   using repo = repository();
   const path = "mantis.core.json";

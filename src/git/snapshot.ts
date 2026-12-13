@@ -56,7 +56,10 @@ function mergeBase(directory: string, base: string, head: string) {
 
 export function changedPaths(directory: string, base: string) {
   const head = resolveHead(directory);
-  const ancestor = mergeBase(directory, base, head);
+  return pathsBetween(directory, mergeBase(directory, base, head), head);
+}
+
+function pathsBetween(directory: string, ancestor: string, head: string) {
   return fields(gitText(directory, [
     "diff", "--name-only", "--no-renames", "-z", "--no-relative", "--no-ext-diff",
     "--no-textconv", "--ignore-submodules=none", ancestor, head, "--",
@@ -84,6 +87,19 @@ function changes(directory: string, base: string, head: string) {
     files.push(regular(from) ? { path, id, original: { path: oldPath, id: previous } } : { path, id });
   }
   return files;
+}
+
+export function inputTree(directory: string, scope: Scope, policyPath: string) {
+  const revision = resolveHead(directory);
+  const head = readTree(directory, revision);
+  if (scope.kind === "tree") return { kind: "tree", head } as const;
+
+  const base = mergeBase(directory, scope.base, revision);
+  const changed = new Set(pathsBetween(directory, base, revision));
+  const previous = changed.has(policyPath)
+    ? readTree(directory, base, policyPath).get(policyPath)
+    : head.get(policyPath);
+  return { kind: "change", head, changed, previous } as const;
 }
 
 export function committedTrees(directory: string, scope: Scope) {

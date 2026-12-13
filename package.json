@@ -6,11 +6,11 @@
   "type": "module",
   "packageManager": "bun@1.4.5",
   "workspaces": ["packages/browser"],
-  "files": ["dist/command.js"],
-  "bin": { "mantis": "./dist/command.js" },
+  "files": ["dist/cli"],
+  "bin": { "mantis": "./dist/cli/command.js" },
   "exports": {},
   "scripts": {
-    "prepack": "bun build src/cli/command.ts --target=bun --packages external --outfile=dist/command.js",
+    "prepack": "rm -rf dist/cli && bun build src/cli/command.ts --target=bun --packages external --splitting --outdir=dist/cli",
     "test": "bun test",
     "check:browser-pack": "bun scripts/check-browser-pack.ts",
     "typecheck": "tsc --noEmit"
@@ -19,11 +19,16 @@
   "peerDependenciesMeta": { "jscpd": { "optional": true } },
   "devDependencies": {
     "@types/bun": "1.4.5",
+    "@types/mdast": "4.0.4",
     "typescript": "7.0.2"
   },
   "dependencies": {
     "@babel/parser": "7.29.17",
     "diff": "9.0.0",
+    "mdast-util-from-markdown": "2.0.2",
+    "mdast-util-gfm-table": "2.0.1",
+    "micromark-extension-gfm-table": "2.1.2",
+    "parse5": "8.0.1",
     "valibot": "1.6.0"
   }
 }

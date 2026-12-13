@@ -1,14 +1,8 @@
 import * as v from "valibot";
+import { copy, cssSize } from "./budget/settings";
 import { comments } from "./comments/settings";
 import type { CheckResult } from "./result";
 import { configPath, jsonObject, repoPath, section } from "./settings";
-
-const input = v.pipe(repoPath, v.regex(/^(?![!])[^{}[\]]+$/u, "Remove leading !, braces and brackets from the pattern."));
-const inputs = v.pipe(v.array(input), v.nonEmpty("List at least one input pattern."));
-const positive = "Use a positive integer.";
-const limit = v.pipe(v.number(positive), v.safeInteger(positive), v.minValue(1, positive));
-const cssSize = section({ inputs, maxLines: limit });
-const copy = section({ inputs, maxSentenceWords: limit });
 
 const adrIndex = section({ directory: repoPath, index: repoPath });
 const templates = ["adr", "changelog", "explanation", "how-to", "readme", "reference", "tutorial", "vision"] as const;

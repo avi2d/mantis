@@ -1,10 +1,17 @@
 import { parseArgs } from "node:util";
 import type { Scope } from "../git/snapshot";
 
+const scopedChecks = ["comments", "copy", "css-size", "repetition"] as const;
+type ScopedCheck = typeof scopedChecks[number];
+
+function isScopedCheck(value: string | undefined): value is ScopedCheck {
+  return scopedChecks.some(name => name === value);
+}
+
 type Invocation =
   | { readonly kind: "help" }
   | { readonly kind: "config" }
-  | { readonly kind: "comments" | "repetition"; readonly scope: Scope }
+  | { readonly kind: ScopedCheck; readonly scope: Scope }
   | { readonly kind: "invalid"; readonly reason: string };
 
 export function parseInvocation(args: readonly string[]): Invocation {
@@ -15,7 +22,7 @@ export function parseInvocation(args: readonly string[]): Invocation {
       ? { kind: "config" }
       : { kind: "invalid", reason: "Use mantis check config without options. It checks the file at HEAD." };
   }
-  if (command !== "check" || (check !== "comments" && check !== "repetition")) {
+  if (command !== "check" || !isScopedCheck(check)) {
     return { kind: "invalid", reason: "Use mantis --help to choose a check." };
   }
 
