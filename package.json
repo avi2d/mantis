@@ -20,8 +20,7 @@
     "typecheck": "tsc --noEmit && effect-tsgo diagnostics --project tsconfig.json --format text --strict",
     "check:browser-pack": "bun scripts/check-browser-pack.ts",
     "check:core-pack": "bun scripts/check-core-pack.ts",
-    "test": "checks-test",
-    "test:fast": "checks-test --changed"
+    "test": "bun test ./tests"
   },
   "devDependencies": {
     "@avi2dg/checks": "0.122.1",
