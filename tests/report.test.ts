@@ -30,6 +30,15 @@ test("repeated passes for one check do not bury a skip or count it as a pass", (
   expect(stdout.split("\n")).toEqual(["comments: passed (2 files)", "docs: skipped: No Markdown files."]);
 });
 
+test("one clean file cannot announce that a check with a finding or refusal passed", () => {
+  const clean = { check: "docs", status: "passed" } satisfies CheckResult;
+  for (const other of [failed, { ...refused, check: "docs" }]) {
+    const { stdout } = renderRun([clean, other]);
+    expect(stdout).not.toContain("docs: passed");
+    expect(stdout).toContain("docs: 1 file passed");
+  }
+});
+
 test("a later pass does not clear a finding or drop its corrective action", () => {
   const { exitCode, stdout, stderr } = renderRun([failed, passed]);
   expect(exitCode).toBe(1);

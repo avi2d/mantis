@@ -27,8 +27,13 @@ export function renderRun(run: Run): Report {
   const stdout: string[] = [];
   const stderr: string[] = [];
   const passes = new Map<string, number>();
+  const partial = new Set<string>();
   for (const result of run) {
-    if (result.status !== "passed" || result.scans) continue;
+    if (result.status !== "passed") {
+      partial.add(result.check);
+      continue;
+    }
+    if (result.scans) continue;
     passes.set(result.check, (passes.get(result.check) ?? 0) + 1);
   }
   let exitCode: Report["exitCode"] = 0;
@@ -45,8 +50,9 @@ export function renderRun(run: Run): Report {
         const count = passes.get(result.check);
         if (count === undefined) break;
         passes.delete(result.check);
-        const summary = count > 1 ? ` (${count} files)` : "";
-        stdout.push(`${result.check}: passed${summary}`);
+        const files = count === 1 ? "1 file" : count + " files";
+        const summary = partial.has(result.check) ? files + " passed" : count > 1 ? "passed (" + files + ")" : "passed";
+        stdout.push(result.check + ": " + summary);
         break;
       }
       case "skipped":
