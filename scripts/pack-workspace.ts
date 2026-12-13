@@ -11,26 +11,21 @@ async function run(args: readonly string[], cwd: string, signal: AbortSignal) {
   if (exit !== 0) throw new Error(`${args.join(" ")} exited with ${exit}`);
 }
 
-export async function packWorkspacePackage(name: "browser" | "core", archive: string, signal: AbortSignal): Promise<void> {
+export async function packCore(archive: string, signal: AbortSignal): Promise<void> {
   const output = resolve(archive);
-  const staging = await mkdtemp(join(dirname(output), `${name}-package-`));
+  const staging = await mkdtemp(join(dirname(output), "core-package-"));
   try {
-    for (const packageName of [name, "shared"]) {
+    for (const packageName of ["core", "shared"]) {
       const source = join(packages, packageName);
       const destination = join(staging, "packages", packageName);
       await mkdir(destination, { recursive: true });
       await cp(join(source, "src"), join(destination, "src"), { recursive: true });
       await cp(join(source, "package.json"), join(destination, "package.json"));
-      if (packageName === "browser") {
-        for (const license of ["LICENSE", "THIRD-PARTY-LICENSES"]) {
-          await cp(join(source, license), join(destination, license));
-        }
-      }
       if (packageName === "core") await cp(join(source, "LICENSE"), join(destination, "LICENSE"));
     }
     await Bun.write(join(staging, "package.json"), JSON.stringify({ private: true, workspaces: ["packages/*"] }));
     await run([process.execPath, "install", "--ignore-scripts"], staging, signal);
-    await run(["npm", "pack", "--pack-destination", staging], join(staging, "packages", name), signal);
+    await run(["npm", "pack", "--pack-destination", staging], join(staging, "packages", "core"), signal);
     const archives = (await readdir(staging)).filter((file) => file.endsWith(".tgz"));
     const tarball = archives.pop();
     if (tarball === undefined || archives.length > 0) throw new Error("npm pack did not write exactly one tarball");

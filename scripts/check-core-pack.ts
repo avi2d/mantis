@@ -19,7 +19,7 @@ import { secretsFixture } from "./core-secrets-fixtures";
 import { standardsFixture } from "./core-standards-fixtures";
 import { stylelintFixture } from "./core-stylelint-fixtures";
 import { suppressionsFixture } from "./core-suppressions-fixtures";
-import { packWorkspacePackage } from "./pack-workspace";
+import { packCore } from "./pack-workspace";
 
 const workspace = await realpath(join(import.meta.dir, ".."));
 const scratchRoot = await realpath(tmpdir());
@@ -220,7 +220,7 @@ process.exitCode = result.exitCode;
 }
 
 try {
-  await packWorkspacePackage("core", archive, signal);
+  await packCore(archive, signal);
   const lazyChunks = await inspectArchive();
   await install();
   await checkPublicImports(lazyChunks);

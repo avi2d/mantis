@@ -6,7 +6,6 @@ export default defineConfig({
   presets: ["typescript"],
   options: { parser: "swc" },
   orphans: [
-    "^packages/browser/src/(command|index)[.]ts$",
     "^packages/core/src/(command|write-schema|oxlint|knip|dependency-policy|oxlint-plugins/(bun-test|data-shape|effect-channel|readability))[.]ts$",
     "^packages/shared/src/index[.]ts$",
   ],
@@ -31,7 +30,7 @@ export default defineConfig({
     {
       name: "packages-do-not-import-checks",
       severity: "error",
-      from: { path: "^packages/(browser|core|shared)/" },
+      from: { path: "^packages/(core|shared)/" },
       to: { path: "(^|/)node_modules/@avi2dg/checks(/|$)" },
     },
   ],

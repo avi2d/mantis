@@ -1,6 +1,6 @@
 # Changelog
 
-Core and Browser releases appear newest first.
+Mantis releases appear newest first.
 
 ## 0.3.0
 
