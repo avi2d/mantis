@@ -1,21 +1,9 @@
 import * as v from "valibot";
 import { copy, cssSize } from "./budget/settings";
+import { adrIndex, docs } from "./docs/settings";
 import { comments } from "./comments/settings";
 import type { CheckResult } from "./result";
-import { configPath, jsonObject, repoPath, section } from "./settings";
-
-const adrIndex = section({ directory: repoPath, index: repoPath });
-const templates = ["adr", "changelog", "explanation", "how-to", "readme", "reference", "tutorial", "vision"] as const;
-const assignment = v.strictObject({
-  path: repoPath,
-  template: v.picklist(templates, "Choose a template: " + templates.join(", ") + "."),
-});
-const docs = section({
-  templates: v.exactOptional(v.pipe(
-    v.array(assignment),
-    v.check(items => new Set(items.map(item => item.path)).size === items.length, "Assign each path only once."),
-  )),
-});
+import { configPath, jsonObject, section } from "./settings";
 
 const calendarDate = "Use a valid date in YYYY-MM-DD format.";
 const acknowledgement = v.strictObject({

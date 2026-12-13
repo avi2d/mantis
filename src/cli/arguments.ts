@@ -1,8 +1,8 @@
 import { parseArgs } from "node:util";
 import type { Scope } from "../git/snapshot";
 
-const scopedChecks = ["comments", "copy", "css-size", "repetition"] as const;
-type ScopedCheck = typeof scopedChecks[number];
+const scopedChecks = ["adr-index", "comments", "copy", "css-size", "docs", "repetition"] as const;
+export type ScopedCheck = typeof scopedChecks[number];
 
 function isScopedCheck(value: string | undefined): value is ScopedCheck {
   return scopedChecks.some(name => name === value);

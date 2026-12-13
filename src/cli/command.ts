@@ -1,8 +1,13 @@
 #!/usr/bin/env bun
-import { parseInvocation } from "./arguments";
+import { GitInputError } from "../git/objects";
+import { committedTrees, type Scope, type Trees } from "../git/snapshot";
+import type { Run } from "../result";
+import { parseInvocation, type ScopedCheck } from "./arguments";
 import { renderRun } from "./report";
 
 const help = `Usage: mantis check comments [--scope tree|change] [--base <ref>]
+       mantis check adr-index [--scope tree|change] [--base <ref>]
+       mantis check docs [--scope tree|change] [--base <ref>]
        mantis check copy [--scope tree|change] [--base <ref>]
        mantis check css-size [--scope tree|change] [--base <ref>]
        mantis check repetition [--scope tree|change] [--base <ref>]
@@ -11,6 +16,8 @@ const help = `Usage: mantis check comments [--scope tree|change] [--base <ref>]
 Run at the repository root. All checks ignore local edits.
 Use --base to compare HEAD with the merge base instead of checking the full tree.
 
+adr-index   Check the records listed in the declared index.
+docs        Check local Markdown links and assigned document templates.
 comments    Check JavaScript and TypeScript comments.
 copy        Check sentence length in selected Markdown and HTML files.
 css-size    Count physical lines in selected CSS files.
@@ -19,13 +26,20 @@ config      Validate mantis.core.json at HEAD without running the listed checks.
 
 Exit codes: 0 passed or skipped, 1 findings, 2 could not finish.`;
 
-async function execute(directory: string, invocation: Exclude<ReturnType<typeof parseInvocation>, { kind: "help" | "invalid" }>) {
-  switch (invocation.kind) {
-    case "config": return (await import("../git/config")).checkGitConfig(directory);
-    case "comments": return (await import("../git/comments")).checkGitComments(directory, invocation.scope);
-    case "repetition": return (await import("../git/repetition")).checkGitRepetition(directory, invocation.scope);
-    case "copy":
-    case "css-size": return (await import("../git/budget")).checkGitBudget(directory, invocation.scope, invocation.kind);
+async function execute(directory: string, check: ScopedCheck, scope: Scope, shared?: Trees): Promise<Run> {
+  const trees = () => shared ?? committedTrees(directory, scope);
+  try {
+    switch (check) {
+      case "adr-index": return (await import("../git/docs")).checkAdrIndex(directory, trees());
+      case "docs": return (await import("../git/docs")).checkDocs(directory, trees());
+      case "comments": return (await import("../git/comments")).checkGitComments(directory, scope);
+      case "repetition": return (await import("../git/repetition")).checkGitRepetition(directory, scope);
+      case "copy":
+      case "css-size": return (await import("../git/budget")).checkGitBudget(directory, scope, check);
+    }
+  } catch (error) {
+    if (!(error instanceof GitInputError)) throw error;
+    return [{ check, status: "refused", reason: error.message }];
   }
 }
 
@@ -39,7 +53,10 @@ async function main(args: readonly string[]) {
     console.error("mantis: " + invocation.reason);
     return 2;
   }
-  const run = await execute(process.cwd(), invocation);
+  const directory = process.cwd();
+  const run = invocation.kind === "config"
+    ? (await import("../git/config")).checkGitConfig(directory)
+    : await execute(directory, invocation.kind, invocation.scope);
   const { stdout, stderr, exitCode } = renderRun(run);
   if (stdout) console.log(stdout);
   if (stderr) console.error(stderr);

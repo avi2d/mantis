@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repository } from "./repository";
@@ -206,4 +206,48 @@ test("an installed check preserves findings on stdout when another source refuse
   expect(result.stdout).toContain("[doc-block] file\\u{a}other.ts:1:");
   expect(result.stderr).toContain("refused:");
   expect(result.stderr).toContain("bad.ts");
+});
+
+test("removing a heading breaks an unchanged reference but does not revive an inherited failure", () => {
+  using repo = repository();
+  repo.write("guide.md", "[Old](gone.md)\n\n[Second][start]\n\n[start]: manual.md#start-1\n");
+  const original = "# Start\n\n## Start\n";
+  repo.write("manual.md", original);
+  const base = repo.commit();
+  repo.write("manual.md", "# Start\n");
+  repo.commit();
+  repo.write("manual.md", original);
+  const result = invoke(repo.root, "check", "docs", "--base", base);
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain("[broken-link] guide.md:3:");
+  expect(result.stdout).not.toContain("gone.md");
+});
+
+test("a new template assignment cannot skip an unchanged record or impose its outline on notes", () => {
+  using repo = repository();
+  repo.write("decision.md", "# Store configs\n\n## Status\n\n## Context\n");
+  repo.write("notes.md", "No outline.");
+  const base = repo.commit();
+  repo.write("mantis.core.json", JSON.stringify({ docs: { templates: [{ path: "decision.md", template: "adr" }] } }));
+  repo.commit();
+  const result = invoke(repo.root, "check", "docs", "--base", base);
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain('Add the "Decision" section');
+  expect(result.stdout).not.toContain("notes.md");
+});
+
+test("a deleted record cannot leave a stale link in an unchanged index", () => {
+  using repo = repository();
+  repo.write("mantis.core.json", JSON.stringify({ adrIndex: { directory: "records", index: "index.md" } }));
+  repo.write("index.md", "[First](records/first.md)\n");
+  mkdirSync(join(repo.root, "records"));
+  repo.write("records/first.md", "# First");
+  repo.write("records/note.txt", "Not a record");
+  const base = repo.commit();
+  expect(invoke(repo.root, "check", "adr-index").status).toBe(0);
+  repo.git("rm", "records/first.md");
+  repo.commit();
+  const result = invoke(repo.root, "check", "adr-index", "--base", base);
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain("[unexpected-record] index.md:1:");
 });

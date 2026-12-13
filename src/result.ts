@@ -26,3 +26,8 @@ type Outcome =
 export type CheckResult = { readonly check: string } & Outcome;
 
 export type Run = NonEmpty<CheckResult>;
+
+export function verdict(check: string, findings: readonly Finding[]): CheckResult {
+  const [first, ...rest] = findings;
+  return first ? { check, status: "failed", findings: [first, ...rest] } : { check, status: "passed" };
+}

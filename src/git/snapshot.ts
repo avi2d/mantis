@@ -14,7 +14,7 @@ function resolveHead(directory: string) {
 }
 
 export type Scope = { readonly kind: "tree" } | { readonly kind: "change"; readonly base: string };
-export type Entry = { readonly regular: boolean; readonly id: string };
+export type Entry = { readonly mode: string; readonly regular: boolean; readonly id: string };
 type Blob = { readonly path: string; readonly id: string };
 type File = Blob & { readonly original?: Blob };
 
@@ -31,7 +31,7 @@ function readTree(directory: string, revision: string, only?: string) {
     if (!mode || !id || !oid.test(id) || !path || entries.has(path)) {
       throw new GitInputError("Git returned an invalid tree entry.");
     }
-    entries.set(path, { regular: regular(mode), id });
+    entries.set(path, { mode, get regular() { return regular(mode); }, id });
   }
   return entries;
 }
@@ -108,13 +108,34 @@ export function committedTrees(directory: string, scope: Scope) {
   if (scope.kind === "tree") return { kind: "tree", head } as const;
 
   const base = mergeBase(directory, scope.base, revision);
-  const renamedFrom = new Map<string, string>();
-  if (base === revision) return { kind: "change", head, before: head, renamedFrom } as const;
-  const before = readTree(directory, base);
-  for (const { path, original } of changes(directory, base, revision)) {
-    if (original && path !== original.path) renamedFrom.set(path, original.path);
-  }
-  return { kind: "change", head, before, renamedFrom } as const;
+  const before = base === revision ? head : readTree(directory, base);
+  let files: File[] | undefined;
+  let renamedFrom: Map<string, string> | undefined;
+  return {
+    kind: "change", head, before, revision, base,
+    get files() {
+      return files ??= base === revision ? [] : changes(directory, base, revision);
+    },
+    get renamedFrom() {
+      if (!renamedFrom) {
+        renamedFrom = new Map();
+        for (const { path, original } of this.files) {
+          if (original && path !== original.path) renamedFrom.set(path, original.path);
+        }
+      }
+      return renamedFrom;
+    },
+  } as const;
+}
+
+export type Trees = ReturnType<typeof committedTrees>;
+export type Tree = ReadonlyMap<string, Entry>;
+
+export function changed(trees: Trees, path: string) {
+  if (trees.kind === "tree") return true;
+  const before = trees.before.get(path);
+  const after = trees.head.get(path);
+  return before?.id !== after?.id || before?.mode !== after?.mode;
 }
 
 export function snapshot(directory: string, scope: Scope, configPath: string) {
