@@ -1,27 +1,10 @@
 import * as v from "valibot";
+import { advisories } from "./advisories/settings";
 import { copy, cssSize } from "./budget/settings";
 import { adrIndex, docs } from "./docs/settings";
 import { comments } from "./comments/settings";
 import type { CheckResult } from "./result";
 import { configPath, jsonObject, section } from "./settings";
-
-const calendarDate = "Use a valid date in YYYY-MM-DD format.";
-const acknowledgement = v.strictObject({
-  package: v.pipe(v.string(), v.regex(/^(?:@[a-z\d._~-]+\/)?[a-z\d._~-]+$/i, "Use a package name such as @org/tool.")),
-  id: v.pipe(v.string(), v.regex(/^[a-z\d][a-z\d._-]*$/i, "Use the advisory ID without spaces.")),
-  expiresOn: v.pipe(v.string(), v.isoDate(calendarDate), v.check(value => {
-    const date = new Date(value);
-    return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;
-  }, calendarDate)),
-  reason: v.pipe(v.string(), v.regex(/\S/u, "Give a reason for accepting this advisory.")),
-});
-const advisories = section({
-  acknowledgements: v.exactOptional(v.pipe(
-    v.array(acknowledgement),
-    v.check(items => new Set(items.map(item => item.package + ":" + item.id)).size === items.length,
-      "Acknowledge each package and advisory pair only once."),
-  )),
-});
 
 const gates = [
   "adr-index", "advisories", "comments", "copy", "css-size", "docs", "repetition", "secrets", "suppressions",
