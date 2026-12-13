@@ -48,6 +48,51 @@ A single check validates its own settings.
 A separate whole-configuration check rejects unknown keys and invalid settings in CI.
 Malformed input or invalid settings for the requested check must never turn into a pass.
 
+### Comment evidence
+
+The logical path is relative to the project root and retains the actual directory and extension.
+An adapter that uses a temporary name must not let it replace this path in policy decisions or findings.
+The rule needs no physical path, repository root or permission to write.
+
+| Request | Evidence | Expected scope |
+| --- | --- | --- |
+| Whole file | Path and full text | All comments in the file |
+| Addition | Destination path and proposed text, with no original file | All comments in the new file |
+| Edit | Path, original text and proposed text | Comments touched by additions, replacements or deletions within a multiline comment |
+| Rename | Both paths and both texts | Reevaluate the destination policy and check the affected comments |
+| Deletion | Original path and no destination | Skip because there is no proposed source |
+
+An absent file and an empty file are distinct.
+For edits, both adapters need the same definition of changed lines, including a deletion inside a comment.
+Report the opening line of the comment in the proposed text, counting from one.
+A parse error on an applicable file is a refusal.
+An exact generated path can skip parsing only if the caller's effective policy allows the exclusion.
+A skip is not permission to write.
+
+### Comparison with the published CLI
+
+Harness at `e8869cb` and the installed CLI agreed on eight of nine edits from the [Core package fixtures](https://github.com/avi2d/mantis/blob/13823df673e6c6cb55b840ebcbe7a5233e1bd9b6/scripts/core-pack-fixtures.ts).
+Each Harness target lacked Git metadata and installed dependencies.
+For the CLI, a separate repository held the same original and proposed text in consecutive commits.
+The comparison used the write decision, or the rule, logical path and line for each violation.
+Harness does not distinguish a pass from a skip at this boundary.
+
+| Input | Observation |
+| --- | --- |
+| A suppression after a string containing the same text | Both reported only line 2. |
+| A license header and a separate JSX text case | Both allowed each file. |
+| A template expression and a comment carrying a record reference | Both reported three violations across two lines. |
+| A configured tracker prefix | Both reported the pointer on line 1. |
+| Unparseable source | Both refused. |
+| An edit below an existing suppression | Neither reported the unchanged suppression. |
+| An unparseable declaration listed as `types/generated.d.ts` | Git skipped it and Harness refused it. |
+| The same declaration at `other/generated.d.ts` | Both refused. |
+
+Harness forwards tracker prefixes but not the generated path list and uses a synthetic filename.
+The two checks therefore received different policy and path inputs.
+Compare equal inputs first, then test the host's stricter policy separately.
+Do not grant an edit exemption just because a repository declares a generated file.
+
 ## Evidence and cost
 
 | Question | Required evidence | Mistake to reject |
@@ -79,6 +124,13 @@ It includes a path and location when the evidence provides them.
 A run retains every outcome, including findings from other checks when one refuses.
 The CLI exits 2 for any refusal, otherwise 1 for any finding, otherwise 0.
 Callers must not infer that a check ran from exit 0 alone.
+
+The internal [result types](../src/result.ts) require a nonempty run and at least one finding for a failed check.
+The enclosing outcome names the check once for all its findings.
+The [terminal renderer](../src/cli/report.ts) puts refusals on standard error and the other outcomes on standard output.
+It escapes control characters at presentation time without changing the evidence.
+The [type checks](../tests/result.test.ts) need TypeScript, since Bun executes tests without checking types.
+The [report tests](../tests/report.test.ts) exercise the stream and exit rules in both orders.
 
 ## Decisions
 
