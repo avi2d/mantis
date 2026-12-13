@@ -35,7 +35,6 @@ The second follows from reading `HEAD`, which protects CI from local edits but c
 
 Core loads the selected checks on demand.
 Its optional peers let a repository use comments without installing a duplicate scanner or a native linter.
-Browser needs Chromium and a built site, so a separate install buys the caller something.
 A package per rule would give every consumer more versions to coordinate without removing a required runtime.
 
 A native preset is different from a check that Mantis executes.
@@ -52,7 +51,9 @@ Downloading a scanner for an explicitly selected check serves a different purpos
 A file rule needs a path, content and its own settings.
 A change check also needs enough context to distinguish a new violation from an existing one.
 For comments, parsing only the added lines would mistake text inside strings for comments.
-The caller needs to supply the full file even when the rule judges only a changed range.
+Core reads both versions from Git and passes the full text to the comment checker.
+An editor already has both versions in memory.
+It can use the same checker without creating commits.
 
 A repository rule can need much more.
 A deleted heading can break a link in an unchanged document.
@@ -60,16 +61,10 @@ A new file can duplicate an old file.
 A secret added and removed in separate commits can disappear from the final diff.
 A shared filter that passes only changed files to every rule would miss these cases.
 
-Browser checks the built output, not the Git tree.
-The current Browser command can skip a change confined to Markdown under `docs/` or at the root before reading the plan.
-That assumption fails for sites built from those files.
-Only the project knows whether those paths affect its pages.
-
 ## Result boundaries
 
 Core distinguishes a pass from a skip inside a check.
 Its command summary uses the same successful result kind for both.
-Browser distinguishes them at the command boundary.
 Exit 0 alone cannot tell an editor or CI report whether any input was checked.
 
 A caller also needs to distinguish a finding from a check that could not finish.
@@ -88,21 +83,18 @@ Rendering text before the caller sees the individual outcomes loses that distinc
 - Compare installed Core on the same inputs across consumers to separate package differences from project differences.
 - Include a comparison against `HEAD` itself to distinguish repeated work from work needed to detect a change.
 
-## Proposals awaiting review
+## Waiting on the person
 
 These are design proposals, not commands or guarantees in the current release.
 
 | Proposal | Acceptance check |
 | --- | --- |
-| Keep Core and Browser separate. Keep shared helpers private. | Install each archive alone. Run comments without Browser, native peers or downloads. Run Browser without Core. |
-| Give the comment rule a file input independent of Git. Keep path access and write permission with Harness. | Compare the same edits through Harness and the committed CLI. Match rule, path and line for new, unchanged and multiline comments. Cover generated paths and tracker prefixes explicitly. |
+| Let Harness check edits in memory and decide whether to allow each write. | Compare the same edits through Harness and the committed CLI. Match rule, path and line for new, unchanged and multiline comments. Cover generated paths and tracker prefixes explicitly. |
 | Validate the selected settings for a single check. Retain strict whole-config validation in CI. | An unrelated invalid CSS setting cannot block a comment check. Invalid comment settings still refuse it, and full validation catches both errors and unknown keys. |
 | Preserve pass, skip, finding and refusal until output. Keep the existing CLI exit codes. | Distinguish an empty selection from a clean file. Preserve findings when another check refuses to run. |
 | Reuse one repetition report when both revisions have identical scan inputs. | Count scanner invocations on identical trees. Keep the refusal for an empty scan and compare findings on additions, deletions, renames and policy changes. |
-| Let projects opt into Browser skips rather than assuming Markdown cannot affect a site. | Change a Markdown page that produces HTML and verify Browser checks its output. Verify the explicit skip separately. |
 
-The first proposed implementation is the repetition comparison.
-It can remove a measured duplicate scan without changing the public interface.
+The repetition comparison can remove a measured duplicate scan without changing the public interface.
 A persistent cache or plugin system would add invalidation or compatibility rules before these examples establish a need for either.
 
 ## Related topics
@@ -110,4 +102,3 @@ A persistent cache or plugin system would add invalidation or compatibility rule
 - [Vision](../VISION.md)
 - [Core command](core-command.md)
 - [Core acceptance](core-acceptance.md)
-- [Browser pilot acceptance criteria](browser-pilot.md)
