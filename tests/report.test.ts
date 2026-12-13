@@ -74,6 +74,17 @@ test("a check with two findings does not discard the one without a file", () => 
   expect(stdout).not.toContain("undefined");
 });
 
+test("invisible format characters cannot hide differences between filenames on either stream", () => {
+  const path = "résumé\u00ad\u200b\u2060\u202e\u{e0001}.ts";
+  const visible = "résumé\\u{ad}\\u{200b}\\u{2060}\\u{202e}\\u{e0001}.ts";
+  const { stdout, stderr } = renderRun([
+    { ...failed, findings: [{ ...failed.findings[0], location: { path } }] },
+    { ...refused, reason: path },
+  ]);
+  expect(stdout).toContain(visible);
+  expect(stderr).toContain(visible);
+});
+
 test("a filename or refusal reason cannot insert a second terminal record", () => {
   const { stdout, stderr } = renderRun([
     {
