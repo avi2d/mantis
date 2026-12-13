@@ -53,6 +53,10 @@ An agent can supply a file as it was before the task, including unsaved or uncom
 The [personal checks trial](personal-checks.md) shows why a pair of diagnostic locations alone cannot tell whether an edit introduced a problem.
 The caller owns the baseline and must account for concurrent edits.
 
+A diagnostic answers a different question from a behavior test.
+In [a TypeScript and Python trial](quality-evidence.md), both implementations passed static checks while disagreeing on the same JSON inputs.
+The project defines the contract. The caller can test it in both runtimes without making either one a dependency of the other.
+
 ## Package boundaries
 
 Core loads the selected checks on demand.

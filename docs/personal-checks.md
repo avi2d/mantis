@@ -126,3 +126,4 @@ This experiment does not add a diagnostic matcher, a CLI option or a write restr
 
 - [Vision](../VISION.md)
 - [Input boundaries](architecture.md#input-boundaries)
+- [Checking behavior across TypeScript and Python](quality-evidence.md)
