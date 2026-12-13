@@ -1,9 +1,15 @@
 {
-  "name": "mantis-workspace",
+  "name": "@avi2dg/mantis",
+  "version": "0.0.0-rebuild.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "packageManager": "bun@1.4.5",
+  "files": ["dist/command.js"],
+  "bin": { "mantis": "./dist/command.js" },
+  "exports": {},
   "scripts": {
+    "prepack": "bun build src/cli/command.ts --target=bun --packages external --outfile=dist/command.js",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },

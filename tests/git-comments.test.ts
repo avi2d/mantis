@@ -1,30 +1,9 @@
 import * as babel from "@babel/parser";
 import { expect, spyOn, test } from "bun:test";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { checkGitComments } from "../src/git/comments";
-
-function repository() {
-  const root = mkdtempSync(join(tmpdir(), "mantis-comments-"));
-  function git(...args: string[]) {
-    return execFileSync("git", [
-      "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
-      "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", ...args,
-    ], { cwd: root, encoding: "utf8" }).trim();
-  }
-  function write(path: string, text: string | Uint8Array) {
-    writeFileSync(join(root, path), text);
-  }
-  function commit() {
-    git("add", "-A");
-    git("commit", "-qm", "Fixture");
-    return git("rev-parse", "HEAD");
-  }
-  git("init", "-q");
-  return { root, git, write, commit, [Symbol.dispose]: () => rmSync(root, { recursive: true, force: true }) };
-}
+import { repository } from "./repository";
 
 const config = "mantis.core.json";
 const directive = "// @ts-ignore\n";

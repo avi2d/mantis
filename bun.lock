@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "mantis-workspace",
+      "name": "@avi2dg/mantis",
       "dependencies": {
         "@babel/parser": "7.29.17",
         "diff": "9.0.0",
