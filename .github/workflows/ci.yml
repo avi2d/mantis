@@ -101,10 +101,6 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      statuses: write
-      pull-requests: read
     steps:
       - name: Verify the required jobs for this event
         env:
@@ -117,32 +113,3 @@ jobs:
             ."core-pack".result == "success" and
             ."browser-macos".result == env.BROWSER and ."core-pack-macos".result == env.CORE
           ' <<< "$RESULTS"
-      - if: github.event_name == 'workflow_dispatch'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - if: github.event_name == 'workflow_dispatch'
-        uses: ./.github/actions/setup
-      # GitHub keeps a dispatched run's checks off the pull request, so the release pull request reads these statuses.
-      - if: always() && github.event_name == 'workflow_dispatch'
-        name: report the gate on the dispatched commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          JOB_STATUS: ${{ job.status }}
-          CONTEXT: checks
-          ATTEMPTS: "5"
-        run: bunx checks-ci commit-status
-      - if: always() && github.event_name == 'workflow_dispatch'
-        id: title
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bunx checks-commit-title
-      - if: always() && github.event_name == 'workflow_dispatch'
-        name: report the title as commitlint on the dispatched commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          JOB_STATUS: ${{ steps.title.outcome }}
-          CONTEXT: commitlint
-          ATTEMPTS: "5"
-        run: bunx checks-ci commit-status
