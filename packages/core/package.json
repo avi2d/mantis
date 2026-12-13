@@ -53,7 +53,6 @@
   },
   "devDependencies": {
     "@avi2dg/mantis-shared": "workspace:*",
-    "@babel/parser": "7.29.17",
     "@oxlint/plugins": "1.95.0",
     "@types/bun": "1.4.5",
     "@types/mdast": "4.0.4",
@@ -61,6 +60,7 @@
     "effect": "4.1.6",
     "github-slugger": "2.0.0",
     "knip": "6.48.0",
+    "mantis-toolkit": "github:avi2d/mantis#7c2225477012d0f9d138c171931574246fe7b517",
     "mdast-util-from-markdown": "2.0.2",
     "mdast-util-gfm-table": "2.0.1",
     "micromark-extension-gfm-table": "2.1.2",

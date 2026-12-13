@@ -15,42 +15,9 @@ permissions:
   contents: read
 
 jobs:
-  changes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    env:
-      RELEASE: ${{ ((github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'release/')) || (github.event_name == 'pull_request' && github.head_ref == format('release/{0}', github.base_ref) && github.event.pull_request.head.repo.full_name == github.repository)) }}
-    outputs:
-      docs-only: ${{ steps.classify.outputs.docs-only || 'false' }}
-      tests-only: ${{ steps.classify.outputs.tests-only || 'false' }}
-      release: ${{ env.RELEASE }}
-      check-release: ${{ env.RELEASE }}
-    steps:
-      - if: env.RELEASE != 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - if: env.RELEASE != 'true'
-        uses: ./.github/actions/setup
-      - if: env.RELEASE != 'true'
-        id: classify
-        name: classify the change as docs-only, tests-only or full
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: bunx checks-ci changes
-
   static:
-    needs: changes
-    if: (needs.changes.outputs.release != 'true' || needs.changes.outputs.check-release == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
-      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,11 +25,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: cancel the run when a push to a draft pull request started it
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DRAFT: ${{ github.event.pull_request.draft }}
-        run: bunx checks-ci draft-hold
       - if: runner.environment == 'github-hosted'
         name: cache Core scanners and the advisory database
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -71,70 +33,34 @@ jobs:
           key: mantis-core-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/core/src/pinned-scanner.ts', 'packages/core/src/secrets.ts', 'packages/core/src/advisories.ts') }}
       - run: bun run lint
         env:
-          MANTIS_BASE: ${{ github.event.pull_request.base.sha }}
+          MANTIS_BASE: ${{ github.event.pull_request.base.sha || 'HEAD' }}
+      - run: bash scripts/release-notes.sh "$(jq -er .version package.json)"
       - run: bun run build
       - run: git diff --exit-code
       - run: bun run typecheck
 
   unit:
-    needs: changes
-    if: (needs.changes.outputs.release != 'true' || needs.changes.outputs.check-release == 'true') && needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: write
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: cancel the run when a push to a draft pull request started it
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DRAFT: ${{ github.event.pull_request.draft }}
-        run: bunx checks-ci draft-hold
-      - if: needs.changes.outputs.check-release == 'true'
-        run: bun run test --tier=unit
-      - if: needs.changes.outputs.check-release != 'true'
-        run: bun run test --pr --tier=unit
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: artifacts-${{ job.check_run_id }}
-          path: artifacts/
-          if-no-files-found: ignore
+      - run: bun run test
 
   browser-macos:
-    needs: changes
-    if: github.event_name != 'pull_request' && (needs.changes.outputs.release != 'true' || needs.changes.outputs.check-release == 'true') && needs.changes.outputs.docs-only != 'true'
+    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: cancel the run when a push to a draft pull request started it
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DRAFT: ${{ github.event.pull_request.draft }}
-        run: bunx checks-ci draft-hold
-      - id: test
-        run: bun run check:browser-pack
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: artifacts-${{ job.check_run_id }}
-          path: artifacts/
-          if-no-files-found: ignore
+      - run: bun run check:browser-pack
 
   core-pack:
     runs-on: ubuntu-latest
@@ -172,45 +98,19 @@ jobs:
       - run: bun run check:core-pack
 
   checks:
-    needs: [changes, static, unit, browser-macos, core-pack, core-pack-macos]
+    needs: [static, unit, browser-macos, core-pack, core-pack-macos]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      statuses: write
-      pull-requests: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - name: require every result to be success
+      - name: Verify the required jobs for this event
         env:
           RESULTS: ${{ toJSON(needs) }}
-          SKIPS: ${{ format('{0} {1}', needs.changes.outputs.release == 'true' && needs.changes.outputs.check-release != 'true' && 'static unit browser-macos' || needs.changes.outputs.docs-only == 'true' && 'unit browser-macos' || github.event_name == 'pull_request' && 'browser-macos' || '', (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') && 'core-pack-macos' || '') }}
-        run: bunx checks-ci require-success
-      # GitHub keeps a dispatched run's checks off the pull request, so the release pull request reads these statuses.
-      - if: always() && github.event_name == 'workflow_dispatch'
-        name: report the gate on the dispatched commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          JOB_STATUS: ${{ job.status }}
-          CONTEXT: checks
-          ATTEMPTS: "5"
-        run: bunx checks-ci commit-status
-      - if: always() && github.event_name == 'workflow_dispatch'
-        id: title
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bunx checks-commit-title
-      - if: always() && github.event_name == 'workflow_dispatch'
-        name: report the title as commitlint on the dispatched commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          JOB_STATUS: ${{ steps.title.outcome }}
-          CONTEXT: commitlint
-          ATTEMPTS: "5"
-        run: bunx checks-ci commit-status
+          BROWSER: ${{ github.event_name == 'pull_request' && 'skipped' || 'success' }}
+          CORE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'success' || 'skipped' }}
+        run: |
+          jq -e '
+            .static.result == "success" and .unit.result == "success" and
+            ."core-pack".result == "success" and
+            ."browser-macos".result == env.BROWSER and ."core-pack-macos".result == env.CORE
+          ' <<< "$RESULTS"

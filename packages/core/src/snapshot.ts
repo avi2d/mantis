@@ -13,13 +13,8 @@ export type Snapshot = {
     | { readonly kind: "change"; readonly before: ReadonlyMap<string, Entry>;
       readonly previous: ReadonlyMap<string, Entry | undefined>;
       readonly renamedFrom: ReadonlyMap<string, string>;
-      readonly changedLines: (before: Entry, after: Entry) => readonly ChangedLines[];
       readonly history: () => ReturnType<typeof readHistory> };
 };
-
-export type ChangedLines =
-  | { readonly kind: "added"; readonly first: number; readonly last: number }
-  | { readonly kind: "removed"; readonly after: number };
 
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
@@ -117,45 +112,6 @@ function readChanges(directory: string, ancestor: string, head: string, before: 
   return { previous, renamedFrom };
 }
 
-function parseHunks(section: string, problem: string): ChangedLines[] {
-  const changes: ChangedLines[] = [];
-  for (const header of section.split("\n").filter((text) => text.startsWith("@@"))) {
-    const match = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(header);
-    if (!match) throw new Error(problem);
-    const start = Number(match[1]);
-    const count = Number(match[2] || "1");
-    const last = start + count - 1;
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(count) || !Number.isSafeInteger(last)
-      || (count > 0 && start === 0)) throw new Error(problem);
-    changes.push(count === 0 ? { kind: "removed", after: start } : { kind: "added", first: start, last });
-  }
-  return changes;
-}
-
-function readChangedLines(directory: string, ancestor: string, head: string) {
-  const problem = "Could not read changed lines.";
-  const patch = new TextDecoder("latin1").decode(gitOutput(directory, [
-    "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-relative", "--ignore-submodules=none",
-    "--find-renames", "-l0", "--no-indent-heuristic", "--diff-algorithm=myers", "--unified=0",
-    "--inter-hunk-context=0", "--text", "--full-index", "--submodule=short", ancestor, head, "--",
-  ], problem));
-  const ranges = new Map<string, readonly ChangedLines[]>();
-  for (const section of patch.split(/^diff --git /m).slice(1)) {
-    const index = /^index ([a-f\d]+)\.\.([a-f\d]+)(?: [0-7]+)?$/m.exec(section);
-    if (!index) {
-      if (/^@@ /m.test(section)) throw new Error(problem);
-      continue;
-    }
-    ranges.set(`${index[1]}:${index[2]}`, parseHunks(section, problem));
-  }
-  return (before: Entry, after: Entry): readonly ChangedLines[] => {
-    if (before.oid === after.oid) return [];
-    const changes = ranges.get(`${before.oid}:${after.oid}`);
-    if (!changes || changes.length === 0) throw new Error(problem);
-    return changes;
-  };
-}
-
 function readHistory(directory: string, ancestor: string, head: string) {
   const problem = "Could not read the committed history.";
   const range = `${ancestor}..${head}`;
@@ -202,7 +158,6 @@ export function readSnapshot(directory: string, choice: ScopeChoice): Snapshot {
   if (!ancestor) throw new Error("Could not find a merge base between the base and HEAD.");
   if (ancestors.length !== 1) throw new Error("More than one merge base exists between the base and HEAD.");
   const before = readTree(directory, ancestor);
-  let changedLines: ReturnType<typeof readChangedLines> | undefined;
   return {
     entries: readTree(directory, head),
     read,
@@ -212,10 +167,6 @@ export function readSnapshot(directory: string, choice: ScopeChoice): Snapshot {
       before,
       ...readChanges(directory, ancestor, head, before),
       history: () => readHistory(directory, ancestor, head),
-      changedLines(oldEntry, newEntry) {
-        changedLines ??= readChangedLines(directory, ancestor, head);
-        return changedLines(oldEntry, newEntry);
-      },
     },
   };
 }

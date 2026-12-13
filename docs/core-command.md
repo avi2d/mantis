@@ -103,7 +103,9 @@ bunx --no-install mantis check pr-description
 
 The gate checks regular files with extensions `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, and `.cts`.
 It reads the full file to tell comments from strings and reports only added or modified comments in change scope.
+It reports a suppression again when the line it applies to changes.
 It ignores deleted files and unchanged comments in a rename.
+If the comparison times out or a required source file cannot be parsed, the command exits with code 2.
 Unreadable source is a refusal.
 
 | Rule | What it reports |
@@ -233,7 +235,9 @@ An unavailable binary or a failed scan is a refusal.
 
 Run `mantis check advisories` to scan the committed root `bun.lock`.
 Core refuses a missing lockfile or a lockfile that is not a regular file.
-OSV-Scanner checks the resolved package versions against the OSV database.
+OSV-Scanner checks resolved npm versions against the npm advisory database.
+That database does not cover Git commits.
+Core accepts pinned Git dependencies alongside npm packages but refuses a report that lists a Git vulnerability.
 It does not use the repository's OSV ignore policy or run dependency resolution.
 
 Run `mantis check advisories --base <ref>` to report package and advisory ID pairs that are new since the merge base or no longer acknowledged.

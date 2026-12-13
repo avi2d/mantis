@@ -1,11 +1,13 @@
 {
-  "extends": "@avi2dg/checks/tsconfig.effect.json",
   "compilerOptions": {
     "target": "ESNext",
     "module": "Preserve",
     "strict": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "exactOptionalPropertyTypes": true,
     "noEmit": true,
-    "types": ["bun"],
+    "types": ["bun", "@total-typescript/ts-reset/is-array", "@total-typescript/ts-reset/json-parse"],
     "plugins": [
       {
         "name": "@effect/language-service",
