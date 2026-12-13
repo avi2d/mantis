@@ -11,6 +11,7 @@ const help = `Usage: mantis check comments [--scope tree|change] [--base <ref>]
        mantis check copy [--scope tree|change] [--base <ref>]
        mantis check css-size [--scope tree|change] [--base <ref>]
        mantis check repetition [--scope tree|change] [--base <ref>]
+       mantis check suppressions [--scope tree|change] [--base <ref>]
        mantis check config
 
 Run at the repository root. All checks ignore local edits.
@@ -22,6 +23,7 @@ comments    Check JavaScript and TypeScript comments.
 copy        Check sentence length in selected Markdown and HTML files.
 css-size    Count physical lines in selected CSS files.
 repetition  Check repeated lines with jscpd 5.4 and the committed .jscpd.json.
+suppressions  Check native Oxlint and Stylelint suppression counts.
 config      Validate mantis.core.json at HEAD without running the listed checks.
 
 Exit codes: 0 passed or skipped, 1 findings, 2 could not finish.`;
@@ -32,6 +34,7 @@ async function execute(directory: string, check: ScopedCheck, scope: Scope, shar
     switch (check) {
       case "adr-index": return (await import("../git/docs")).checkAdrIndex(directory, trees());
       case "docs": return (await import("../git/docs")).checkDocs(directory, trees());
+      case "suppressions": return await (await import("../git/suppressions")).checkSuppressions(directory, trees());
       case "comments": return (await import("../git/comments")).checkGitComments(directory, scope);
       case "repetition": return (await import("../git/repetition")).checkGitRepetition(directory, scope);
       case "copy":

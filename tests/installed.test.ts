@@ -251,3 +251,23 @@ test("a deleted record cannot leave a stale link in an unchanged index", () => {
   expect(result.status).toBe(1);
   expect(result.stdout).toContain("[unexpected-record] index.md:1:");
 });
+
+test("renaming a file neither creates suppression growth nor hides a new count under a reserved key", () => {
+  using repo = repository();
+  const file = "oxlint-suppressions.json";
+  const counts = (path: string, count: number) => JSON.stringify({ [path]: { prototype: { count } } });
+  repo.write("old", "source");
+  repo.write(file, counts("old", 1));
+  const base = repo.commit();
+  repo.git("mv", "old", "constructor");
+  repo.write(file, counts("constructor", 1));
+  repo.commit();
+  const check = () => invoke(repo.root, "check", "suppressions", "--base", base);
+  expect(check().status).toBe(0);
+  repo.write(file, counts("constructor", 2));
+  repo.commit();
+  expect(check().stdout).toContain('[suppression-count] constructor:');
+  repo.write(file, counts("constructor", -1));
+  repo.commit();
+  expect(check().status).toBe(2);
+});
