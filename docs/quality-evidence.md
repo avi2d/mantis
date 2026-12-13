@@ -65,7 +65,8 @@ Each example had a control: narrow the value, await the operation or remove the 
 | Drop the result of an async operation | Oxlint reported a floating promise from a callback typed `() => Promise<void>`. | ty and Pyright reported a direct call to an async function. Both missed a dropped `Callable[[], Awaitable[None]]` result. Enabling `reportUnusedCallResult` in Pyright caught it. |
 | Let core reach storage through a helper | dependency-cruiser rejected the path with `reachable: true`. | Import Linter rejected the path with a forbidden contract. |
 
-The broader Pyright rule is not specific to async code. Review its findings before using it as a write restriction.
+The broader Pyright rule also flagged `items.pop()` in a function whose only job was to discard the last item of a nonempty list.
+The function passed both the empty and nonempty list tests. An unused result alone is not a reason to block a write.
 
 For the import trial, core already imported the helper.
 Adding only the helper's import of storage broke the contract in both languages.
