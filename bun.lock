@@ -42,7 +42,6 @@
       },
       "devDependencies": {
         "@avi2dg/mantis-shared": "workspace:*",
-        "@babel/parser": "7.29.17",
         "@oxlint/plugins": "1.95.0",
         "@types/bun": "1.4.5",
         "@types/mdast": "4.0.4",
@@ -50,6 +49,7 @@
         "effect": "4.1.6",
         "github-slugger": "2.0.0",
         "knip": "6.48.0",
+        "mantis-toolkit": "github:avi2d/mantis#7c2225477012d0f9d138c171931574246fe7b517",
         "mdast-util-from-markdown": "2.0.2",
         "mdast-util-gfm-table": "2.0.1",
         "micromark-extension-gfm-table": "2.1.2",
@@ -459,6 +459,8 @@
 
     "devlop": ["devlop@1.1.0", "", { "dependencies": { "dequal": "^2.0.0" } }, "sha512-RWmIqhcFf1lRYBvNmr7qTNuyCt/7/ns2jbpp1+PalgE/rDQcBT0fioSMUpJ93irlUhC5hrg4cYqe6U+0ImW0rA=="],
 
+    "diff": ["diff@9.0.0", "", {}, "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw=="],
+
     "effect": ["effect@4.1.6", "", {}, "sha512-P3CxMsdcSCle/7/FnPILd9GJkNqGtduKam2LX9Xsb8LoOjmeQ9Kmsuh16JwtIthaxLyiTCOzUUt+PZsXIohl+A=="],
 
     "emoji-regex": ["emoji-regex@10.6.0", "", {}, "sha512-toUI84YS5YmxW219erniWD0CIVOo46xGKColeNQRgOzDorgBi1v4D71/OFzgD9GO2UGKIv1C3Sp8DAn0+j5w7A=="],
@@ -560,6 +562,8 @@
     "lines-and-columns": ["lines-and-columns@1.2.4", "", {}, "sha512-7ylylesZQ/PV29jhEDl3Ufjo6ZX7gCqJr5F7PKrqc93v7fzSymt1BpwEU8nAUXs8qzzvqhbjhK5QZg6Mt/HkBg=="],
 
     "longest-streak": ["longest-streak@3.1.0", "", {}, "sha512-9Ri+o0JYgehTaVBBDoMqIl8GXtbWg711O3srftcHhZ0dqnETqLaoIK0x17fUw9rFSlK/0NlsKe0Ahhyl5pXE2g=="],
+
+    "mantis-toolkit": ["mantis-toolkit@github:avi2d/mantis#7c22254", { "dependencies": { "@babel/parser": "7.29.17", "diff": "9.0.0" } }, "avi2d-mantis-7c22254", "sha512-ig89KBZjioplu0+gxw568o9c7hHhTlFdp50VgSepVk8+QBmFvKkY/H+L9+mzw7nE91HR1E7aY2ylkiVxXRELAw=="],
 
     "markdown-table": ["markdown-table@3.1.0", "", {}, "sha512-xpeSCdM+B+6P3ncfgaB7FoDbtJ30xAe6Z18TGT7AgXJsHqCElCICZovQqdRMm7kHgpTyYv36EupqewoFFSB8vw=="],
 

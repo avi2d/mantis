@@ -17,7 +17,7 @@ export default defineConfig({
       to: {
         dependencyTypes: ["npm-dev"],
         dependencyTypesNot: ["type-only", "aliased-workspace"],
-        pathNot: "(^|/)node_modules/(?:@babel/parser|effect|github-slugger|mdast-util-from-markdown|mdast-util-gfm-table|micromark-extension-gfm-table|parse5)/",
+        pathNot: "(^|/)node_modules/(?:mantis-toolkit|effect|github-slugger|mdast-util-from-markdown|mdast-util-gfm-table|micromark-extension-gfm-table|parse5)/",
       },
     },
     {

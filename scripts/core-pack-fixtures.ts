@@ -160,9 +160,13 @@ export async function changesFixture({ commit, check, git }: FixtureRepo): Promi
   await git("commit", "-qm", "Rename the unchanged blob");
   await check("does not report old comments in a pure rename", [...comments, "--base", base], noChange);
 
-  await commit({ "same.ts": directive + "export const changed = 2;\n// eslint-disable-next-line\n" });
+  await commit({ "same.ts": directive + "export const unchanged = 1;\n// eslint-disable-next-line\n" });
   await check("reports only the newly added comment after a rename", [...comments, "--scope", "change", `--base=${base}`],
     finding(findingReport("same.ts", 3, "suppression", suppression)));
+
+  await commit({ "same.ts": directive + "export const changed: number = true;\n" });
+  await check("does not overlook the old directive hiding a new type error", [...comments, "--base", base],
+    finding(findingReport("same.ts", 1, "suppression", suppression)));
 
   const beforeDelete = await git("rev-parse", "HEAD");
   await git("rm", "same.ts");

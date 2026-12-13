@@ -103,7 +103,9 @@ bunx --no-install mantis check pr-description
 
 The gate checks regular files with extensions `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, and `.cts`.
 It reads the full file to tell comments from strings and reports only added or modified comments in change scope.
+It reports a suppression again when the line it applies to changes.
 It ignores deleted files and unchanged comments in a rename.
+If the comparison times out or a required source file cannot be parsed, the command exits with code 2.
 Unreadable source is a refusal.
 
 | Rule | What it reports |
