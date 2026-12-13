@@ -7,5 +7,5 @@
     "rootDir": "src",
     "outDir": "dist"
   },
-  "include": ["src/dependency-policy.ts", "src/knip.ts"]
+  "include": ["src/dependency-policy.ts", "src/knip.ts", "src/oxlint.ts", "src/oxlint-plugins"]
 }

@@ -12,6 +12,7 @@
     "./dependency-cruiser": "./dist/dependency-cruiser.json",
     "./dependency-cruiser/config": { "types": "./dist/dependency-policy.d.ts", "default": "./dist/dependency-policy.js" },
     "./knip": { "types": "./dist/knip.d.ts", "default": "./dist/knip.js" },
+    "./oxlint": { "types": "./dist/oxlint.d.ts", "default": "./dist/oxlint.js" },
     "./stylelint": "./src/stylelint.json"
   },
   "scripts": {
@@ -24,6 +25,7 @@
     "dependency-cruiser": "~18.9.0",
     "jscpd": "~5.4.3",
     "knip": "~6.48.0",
+    "oxlint": "~1.95.0",
     "stylelint": "~17.16.0"
   },
   "peerDependenciesMeta": {
@@ -36,11 +38,14 @@
     "knip": {
       "optional": true
     },
+    "oxlint": { "optional": true },
     "stylelint": {
       "optional": true
     }
   },
   "devDependencies": {
+    "@oxlint/plugins": "1.95.0",
+    "oxlint": "1.95.0",
     "@types/bun": "1.4.5",
     "@types/mdast": "4.0.4",
     "dependency-cruiser": "18.9.0",
