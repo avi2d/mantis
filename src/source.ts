@@ -42,12 +42,13 @@ export function parseComments(mode: Language, text: string): readonly ParsedComm
   let headerEnd: number | undefined = ast.program.interpreter?.end ?? 0;
   for (const { type, value, loc } of ast.comments) {
     if (!loc) return undefined;
+    const body = value.replace(/\r\n?/g, "\n");
     const start = loc.start.index;
     const end = loc.end.index;
     const header: boolean = headerEnd !== undefined && text.slice(headerEnd, start).trim() === "";
     headerEnd = header ? end : undefined;
     comments.push({
-      value, block: type === "CommentBlock", licenseHeader: header && license.test(value),
+      value: body, block: type === "CommentBlock", licenseHeader: header && license.test(body),
       line: loc.start.line, start, end,
     });
   }

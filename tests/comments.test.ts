@@ -61,3 +61,14 @@ test("strings, JSX text, and a license header do not produce comment findings", 
     status: "checked", path: "ui.tsx", findings: [],
   });
 });
+
+test("converting line endings does not reintroduce a block or shift a new finding", () => {
+  const comment = "/" + "**\n * Existing\n */";
+  const original = { path, text: comment + "\nconst n = 1;" };
+  for (const end of ["\r\n", "\r"]) {
+    const text = [comment, "const n = 2;", pointer].join("\n").replaceAll("\n", end);
+    expect(inspectComments({ path, text, original }, policy)).toEqual({
+      status: "checked", path, findings: [{ line: 5, rule: "record-pointer", fix: expect.any(String) }],
+    });
+  }
+});
