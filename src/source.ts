@@ -9,6 +9,7 @@ export type ParsedComment = {
   readonly line: number;
   readonly start: number;
   readonly end: number;
+  readonly statementEnd: number | undefined;
 };
 
 const license = /(?:^|\n)[\t *!]*(?:copyright\b|spdx-license-identifier:|all rights reserved\b|licen[cs]ed under\b|permission is hereby granted\b)/i;
@@ -29,7 +30,7 @@ function parseSource(mode: Language, text: string) {
   if (typescript) plugins.push(["typescript", { dts: mode === "declaration" }]);
   if (!typescript || mode === "tsx") plugins.push("jsx");
   try {
-    return parse(text, { sourceType: "unambiguous", plugins, attachComment: false, allowReturnOutsideFunction: !typescript });
+    return parse(text, { sourceType: "unambiguous", plugins, allowReturnOutsideFunction: !typescript });
   } catch {
     return undefined;
   }
@@ -38,6 +39,13 @@ function parseSource(mode: Language, text: string) {
 export function parseComments(mode: Language, text: string): readonly ParsedComment[] | undefined {
   const ast = parseSource(mode, text);
   if (!ast?.comments) return undefined;
+  const statementEnds = new Map<number, number>();
+  for (const statement of ast.program.body) {
+    const leading = statement.leadingComments?.at(-1);
+    if (!leading?.loc || !statement.loc) continue;
+    const { index, column } = leading.loc.start;
+    if (!text.slice(index - column, index).trim()) statementEnds.set(index, statement.loc.end.index);
+  }
   const comments: ParsedComment[] = [];
   let headerEnd: number | undefined = ast.program.interpreter?.end ?? 0;
   for (const { type, value, loc } of ast.comments) {
@@ -49,7 +57,7 @@ export function parseComments(mode: Language, text: string): readonly ParsedComm
     headerEnd = header ? end : undefined;
     comments.push({
       value: body, block: type === "CommentBlock", licenseHeader: header && license.test(body),
-      line: loc.start.line, start, end,
+      line: loc.start.line, start, end, statementEnd: statementEnds.get(start),
     });
   }
   return comments;

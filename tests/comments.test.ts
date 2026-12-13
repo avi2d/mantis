@@ -72,3 +72,26 @@ test("converting line endings does not reintroduce a block or shift a new findin
     });
   }
 });
+
+test("reordering a function with its existing block does not introduce a new doc block", () => {
+  const fn = block + "\nexport function old() { return 1; }\n";
+  const rest = "export const a = 1;\nexport const b = 2;\nexport const c = 3;\n";
+  const original = { path, text: fn + rest };
+  const moved = rest + fn;
+  expect(inspectComments({ path, original, text: moved }, policy)).toEqual({ status: "checked", path, findings: [] });
+  for (const text of [moved.replace("Existing", "New"), rest + fn.replace("old", "copy")]) {
+    expect(inspectComments({ path, original, text }, policy)).toEqual({
+      status: "checked", path, findings: [{ line: 4, rule: "doc-block", fix: expect.any(String) }],
+    });
+  }
+});
+
+test("moving a suppression onto another statement does not inherit the original exemption", () => {
+  const first = "const a = 1;\n";
+  const second = "const b = 2;\n";
+  const original = { path, text: directive + "\n" + first + second };
+  const text = first + directive + "\n" + second;
+  expect(inspectComments({ path, text, original }, policy)).toEqual({
+    status: "checked", path, findings: [{ line: 2, rule: "suppression", fix: expect.any(String) }],
+  });
+});

@@ -27,13 +27,31 @@ function same(left: Token, right: Token) {
 
 type ParsedSource = { readonly text: string; readonly comments: readonly ParsedComment[] };
 
+function withStatement(text: string, comment: ParsedComment) {
+  if (comment.licenseHeader || comment.statementEnd === undefined) return undefined;
+  return text.slice(comment.start, comment.statementEnd).replace(/\r\n?/g, "\n");
+}
+
 export function changedComments(before: ParsedSource, after: ParsedSource) {
   const changes = diffArrays(tokens(before.text, before.comments), tokens(after.text, after.comments), { comparator: same });
+  const removed = new Map<string, number>();
+  for (const change of changes) {
+    if (!change.removed) continue;
+    for (const token of change.value) {
+      if (typeof token === "string") continue;
+      const unit = withStatement(before.text, token);
+      if (unit) removed.set(unit, (removed.get(unit) ?? 0) + 1);
+    }
+  }
   const added = new Set<ParsedComment>();
   for (const change of changes) {
     if (!change.added) continue;
     for (const token of change.value) {
-      if (typeof token !== "string") added.add(token);
+      if (typeof token === "string") continue;
+      const unit = withStatement(after.text, token);
+      const count = unit ? removed.get(unit) : 0;
+      if (unit && count) removed.set(unit, count - 1);
+      else added.add(token);
     }
   }
   return added;
