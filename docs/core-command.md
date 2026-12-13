@@ -15,7 +15,7 @@ npm install --save-dev @avi2dg/mantis
 ```
 
 Commit `package.json` and your lockfile.
-The release workflow publishes Core and Browser together under the Mantis release version, so Dependabot and Renovate can raise Core like any npm dependency.
+Dependabot and Renovate can update Core like any npm dependency.
 Core declares no install scripts, so an install with scripts disabled works.
 
 ## Install from a Core release

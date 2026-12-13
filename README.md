@@ -51,6 +51,6 @@ See the [Browser plan and exit codes](docs/browser-pilot.md#browser-command) for
 
 ## Related topics
 
-- [Publish Core and Browser to npm](docs/npm-release.md)
+- [Publish Core to npm](docs/npm-release.md)
 - [Browser pilot acceptance criteria](docs/browser-pilot.md)
 - [Core acceptance](docs/core-acceptance.md)

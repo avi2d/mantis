@@ -7,7 +7,7 @@ if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; th
   exit 1
 fi
 
-for manifest in package.json packages/{core,browser}/package.json; do
+for manifest in package.json packages/core/package.json; do
   if ! jq -e --arg version "$version" '.version == $version' "$manifest" >/dev/null; then
     echo "Expected version $version in $manifest." >&2
     exit 1
