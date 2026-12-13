@@ -25,6 +25,11 @@ test("exit 0 does not present a skipped check as a pass", () => {
   expect(stderr).toBe("");
 });
 
+test("repeated passes for one check do not bury a skip or count it as a pass", () => {
+  const { stdout } = renderRun([passed, skipped, passed]);
+  expect(stdout.split("\n")).toEqual(["comments: passed (2 files)", "docs: skipped: No Markdown files."]);
+});
+
 test("a later pass does not clear a finding or drop its corrective action", () => {
   const { exitCode, stdout, stderr } = renderRun([failed, passed]);
   expect(exitCode).toBe(1);

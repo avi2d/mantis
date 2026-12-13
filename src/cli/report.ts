@@ -20,12 +20,21 @@ function terminalText(lines: readonly string[]): string {
 export function renderRun(run: Run): Report {
   const stdout: string[] = [];
   const stderr: string[] = [];
+  const passes = new Map<string, number>();
+  for (const { check, status } of run) {
+    if (status === "passed") passes.set(check, (passes.get(check) ?? 0) + 1);
+  }
   let exitCode: Report["exitCode"] = 0;
   for (const result of run) {
     switch (result.status) {
-      case "passed":
-        stdout.push(`${result.check}: passed`);
+      case "passed": {
+        const count = passes.get(result.check);
+        if (count === undefined) break;
+        passes.delete(result.check);
+        const summary = count > 1 ? ` (${count} files)` : "";
+        stdout.push(`${result.check}: passed${summary}`);
         break;
+      }
       case "skipped":
         stdout.push(`${result.check}: skipped: ${result.reason}`);
         break;
