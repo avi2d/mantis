@@ -13,6 +13,8 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },
+  "peerDependencies": { "jscpd": "~5.4.3" },
+  "peerDependenciesMeta": { "jscpd": { "optional": true } },
   "devDependencies": {
     "@types/bun": "1.4.5",
     "typescript": "7.0.2"

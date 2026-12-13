@@ -38,6 +38,18 @@ test("installed help needs no checkout and an empty selection cannot report succ
   }
 });
 
+test("a missing optional scanner cannot block comments or pass repetition", () => {
+  using repo = repository();
+  repo.write(".jscpd.json", "{}");
+  repo.write("source.ts", "const value = 1;");
+  repo.commit();
+  expect(invoke(repo.root, "check", "comments").status).toBe(0);
+  const result = invoke(repo.root, "check", "repetition");
+  expect(result.status).toBe(2);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toContain("Install jscpd");
+});
+
 test("config checks the committed policy, not staged fixes or only the settings comments use", () => {
   using repo = repository();
   const path = "mantis.core.json";

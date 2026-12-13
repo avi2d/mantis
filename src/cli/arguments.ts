@@ -4,7 +4,7 @@ import type { Scope } from "../git/snapshot";
 type Invocation =
   | { readonly kind: "help" }
   | { readonly kind: "config" }
-  | { readonly kind: "comments"; readonly scope: Scope }
+  | { readonly kind: "comments" | "repetition"; readonly scope: Scope }
   | { readonly kind: "invalid"; readonly reason: string };
 
 export function parseInvocation(args: readonly string[]): Invocation {
@@ -15,8 +15,8 @@ export function parseInvocation(args: readonly string[]): Invocation {
       ? { kind: "config" }
       : { kind: "invalid", reason: "Use mantis check config without options. It checks the file at HEAD." };
   }
-  if (command !== "check" || check !== "comments") {
-    return { kind: "invalid", reason: "Use mantis check comments, mantis check config or mantis --help." };
+  if (command !== "check" || (check !== "comments" && check !== "repetition")) {
+    return { kind: "invalid", reason: "Use mantis --help to choose a check." };
   }
 
   const option = { type: "string", multiple: true } as const;
@@ -37,7 +37,7 @@ export function parseInvocation(args: readonly string[]): Invocation {
     if (base === "" || (scope === "change" && !base)) {
       return { kind: "invalid", reason: "Specify a Git revision with --base <ref>." };
     }
-    return { kind: "comments", scope: base ? { kind: "change", base } : { kind: "tree" } };
+    return { kind: check, scope: base ? { kind: "change", base } : { kind: "tree" } };
   } catch {
     return { kind: "invalid", reason: "Invalid options. Use mantis --help for the accepted syntax." };
   }

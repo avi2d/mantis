@@ -66,7 +66,7 @@ const report = v.object({
   }),
 });
 
-export function readReport(value: unknown, files: ReadonlyMap<string, string>): Scan {
+export function readReport(value: unknown, files: ReadonlyMap<string, unknown>): Scan {
   const decoded = v.safeParse(report, value);
   const problem = "Could not read the jscpd duplicate report.";
   if (!decoded.success) throw new ScanError(problem);
