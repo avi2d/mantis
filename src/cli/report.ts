@@ -12,6 +12,11 @@ function findingLine(check: string, { rule, location, problem, fix }: Finding): 
   return `${check} [${rule}]${where}: ${problem} ${fix}`;
 }
 
+function terminalText(lines: readonly string[]): string {
+  return lines.map(line => line.replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu,
+    char => `\\u{${char.codePointAt(0)?.toString(16)}}`)).join("\n");
+}
+
 export function renderRun(run: Run): Report {
   const stdout: string[] = [];
   const stderr: string[] = [];
@@ -34,5 +39,5 @@ export function renderRun(run: Run): Report {
         break;
     }
   }
-  return { exitCode, stdout: stdout.join("\n"), stderr: stderr.join("\n") };
+  return { exitCode, stdout: terminalText(stdout), stderr: terminalText(stderr) };
 }

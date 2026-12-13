@@ -68,3 +68,20 @@ test("a check with two findings does not discard the one without a file", () => 
   expect(stdout).toContain("Add the route.");
   expect(stdout).not.toContain("undefined");
 });
+
+test("a filename or refusal reason cannot insert a second terminal record", () => {
+  const { stdout, stderr } = renderRun([
+    {
+      ...failed,
+      findings: [{ ...failed.findings[0], location: { path: "file\nother.md" } }],
+    },
+    { ...refused, reason: "Bad input\rRetry\u001b[0m\u2028Later" },
+  ]);
+  expect(stdout).not.toContain("\n");
+  expect(stdout).toContain("file");
+  expect(stdout).toContain("other.md");
+  expect(stderr).not.toContain("\r");
+  expect(stderr).not.toContain("\u001b");
+  expect(stderr).not.toContain("\u2028");
+  expect(stderr).toContain("Later");
+});
