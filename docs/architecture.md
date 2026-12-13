@@ -47,6 +47,12 @@ A broken Markdown link passed `mantis check docs` both before and after staging,
 The first result follows from decoding the entire config.
 The second follows from reading `HEAD`, which protects CI from local edits but cannot check an edit before a write.
 
+## Personal checks
+
+An agent can supply a file as it was before the task, including unsaved or uncommitted changes, and the proposed version.
+The [personal checks trial](personal-checks.md) shows why a pair of diagnostic locations alone cannot tell whether an edit introduced a problem.
+The caller owns the baseline and must account for concurrent edits.
+
 ## Package boundaries
 
 Core loads the selected checks on demand.
