@@ -27,6 +27,13 @@ test("choosing only suppressions does not enroll documentation or ticket rules",
   });
 });
 
+test("numbered tickets and issue paths cannot hide among numbered steps and colours", () => {
+  const text = ["// step #2 runs first", "// #000 on #fff", "// Ticket #23", "// ticket 12", "// issues/42"].join("\n");
+  expect(inspectComments({ path, text }, policy)).toMatchObject({
+    status: "checked", findings: [3, 4, 5].map(line => ({ line, rule: "record-pointer" })),
+  });
+});
+
 test("a configured tracker prefix cannot turn every uppercase word into a ticket", () => {
   const text = "// TEMP-8\n// TEAM-7";
   expect(inspectComments({ path, text }, { ...policy, trackerKeyPrefixes: ["TEAM"] })).toMatchObject({

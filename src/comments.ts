@@ -22,7 +22,8 @@ type Report =
   | { readonly status: "unreadable"; readonly path: string; readonly source: "original" | "proposed" };
 
 const record = /\bADR[\s-]\d+\b|\bdocs\/adr\b/;
-const issue = /\b(?:issue|pr|fixes|closes)\s+#\d+\b|\b[\w.-]+\/[\w.-]+#\d+\b|\bhttps?:\/\/[^\s]+\/(?:issues|pull)\/\d+\b/i;
+const ticket = /\b(?:ticket|issue)(?:\s+#?|[:#-]\s*)\d+\b|\b(?:tickets?|issues?)\/\d+\b/i;
+const issue = /\b(?:pr|fixes|closes)\s+#\d+\b|\b[\w.-]+\/[\w.-]+#\d+\b|\bhttps?:\/\/[^\s]+\/(?:issues|pull)\/\d+\b/i;
 
 function literalPrefix(prefix: string) {
   return prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -32,7 +33,7 @@ function matches(rule: Rule, { block, licenseHeader, value }: ParsedComment, tra
   switch (rule) {
     case "suppression": return suppression.test(value);
     case "doc-block": return !licenseHeader && block && value.startsWith("*");
-    case "record-pointer": return !licenseHeader && (record.test(value) || issue.test(value) || tracker?.test(value));
+    case "record-pointer": return !licenseHeader && (record.test(value) || ticket.test(value) || issue.test(value) || tracker?.test(value));
   }
 }
 
