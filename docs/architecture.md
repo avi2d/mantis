@@ -181,6 +181,19 @@ A final line break ends the last line without adding another.
 A link destination in Markdown can be visible text in HTML.
 The [budget checks](../src/budget/check.ts) therefore share a measurement only within one format and keep each file's path.
 
+### Why private terms come from the caller
+
+A public repository cannot list the names it must keep out of its history.
+`mantis check secrets --private-pack` reads a JSON object from standard input.
+The [private pack](../src/scanners/private-pack.ts) accepts lists of strings under `names`, `domains`, `hosts`, `runners` and `ipRanges`.
+Each IP entry names an IPv4 address or a CIDR range.
+An empty or invalid pack stops the check even if the range has no commits.
+
+The [Git adapter](../src/git/secrets.ts) adds the rules to the Gitleaks defaults in a temporary directory.
+With `--base`, it checks patches and commit messages because removing a term in the next commit still leaves it in history.
+A finding can expose a different private term in the filename.
+The adapter hides that path and never prints the matched text.
+
 ### Why Markdown can change a page
 
 A build can turn `docs/start.md` into the page at `/start/`.
@@ -237,6 +250,7 @@ The [report tests](../tests/report.test.ts) exercise the stream and exit rules i
 - Compare against the published packages without installing them as dependencies of the rebuild.
 - Match paths and blob IDs for duplicate scans because a filter can depend on the name or contents.
 - Require explicit Browser exclusions because a Markdown file can produce a page.
+- Read private terms from standard input to keep them out of committed settings and command arguments.
 - Use the published package and consumer behavior as evidence because workspace tests cannot prove what a caller installs.
 
 ## Checks responsibility map

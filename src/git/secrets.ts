@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import * as v from "valibot";
 import { verdict, type Finding, type Run } from "../result";
 import { pinnedScanner, ScannerError } from "../scanners/pinned";
+import { privatePolicy } from "../scanners/private-pack";
 import { readHistory } from "./history";
 import { readBlobBytes } from "./objects";
 import type { Tree, Trees } from "./snapshot";
@@ -58,18 +59,21 @@ function scan(binary: string, scratch: string, source: readonly string[], env: R
   }
 }
 
-function findings(scanned: readonly { readonly leak: Leak; readonly location: Location }[]): readonly Finding[] {
+type Evidence = { readonly leak: Leak; readonly location: Location };
+
+function findings(scanned: readonly Evidence[], privatePath: RegExp | undefined): readonly Finding[] {
   const secretText = [...new Set(scanned.flatMap(({ leak }) => [leak.Secret, leak.Match]))]
     .sort((a, b) => b.length - a.length);
   const unique = new Map<string, Finding>();
   for (const { leak, location } of scanned) {
     const { commit } = location;
-    const path = secretText.reduce((text, secret) => text.replaceAll(secret, "[redacted]"), location.path);
+    const path = privatePath?.test(location.path) ? "[private path]"
+      : secretText.reduce((text, secret) => text.replaceAll(secret, "[redacted]"), location.path);
     const finding = {
       location: { path, line: leak.StartLine }, rule: leak.RuleID, problem: "Gitleaks detected a secret.",
       fix: `Remove the secret${commit ? ` from commit ${commit}` : ""} and rotate it if it was exposed.`,
     };
-    unique.set(JSON.stringify([path, leak.StartLine, leak.RuleID, commit]), finding);
+    unique.set(JSON.stringify([location.path, leak.StartLine, leak.RuleID, commit]), finding);
   }
   return [...unique.values()];
 }
@@ -80,7 +84,7 @@ function scannedTreePath(source: string, file: string): string {
   return path;
 }
 
-async function treeScan(directory: string, head: Tree, binary: string, scratch: string, env: Record<string, string>): Promise<readonly Finding[]> {
+async function treeScan(directory: string, head: Tree, binary: string, scratch: string, env: Record<string, string>): Promise<readonly Evidence[]> {
   const source = join(scratch, "files");
   await mkdir(source);
   const files = [...head].filter(([, entry]) => entry.regular || entry.mode === "120000");
@@ -97,12 +101,11 @@ async function treeScan(directory: string, head: Tree, binary: string, scratch: 
     await Bun.write(destination, bytes);
     paths.set(name, path);
   }
-  const scanned = scan(binary, scratch, ["dir", source], env).map((leak) => {
+  return scan(binary, scratch, ["dir", source], env).map((leak) => {
     const path = paths.get(scannedTreePath(source, leak.File));
     if (path === undefined || leak.Commit) throw new ScannerError(scanFailure);
     return { leak, location: { path } };
   });
-  return findings(scanned);
 }
 
 function mergeFindingPath(repo: string, env: Record<string, string>, leak: Leak): string {
@@ -121,7 +124,7 @@ function mergeFindingPath(repo: string, env: Record<string, string>, leak: Leak)
 async function historyScan(
   history: ReturnType<typeof readHistory>,
   binary: string, scratch: string, env: Record<string, string>,
-): Promise<readonly Finding[]> {
+): Promise<readonly Evidence[]> {
   const repo = join(scratch, "history.git");
   const init = Bun.spawnSync(["git", "init", "--quiet", "--bare", "--template=",
     `--object-format=${history.objectFormat}`, repo], { env, stdout: "pipe", stderr: "pipe" });
@@ -147,12 +150,13 @@ async function historyScan(
     if (!history.messages.has(commit) || leak.Commit) throw new ScannerError(scanFailure);
     return { leak, location: { path: "commit message", commit } };
   });
-  const scanned = [...patches, ...messageLeaks];
-  return findings(scanned);
+  return [...patches, ...messageLeaks];
 }
 
-export async function checkSecrets(directory: string, trees: Trees): Promise<Run> {
+export async function checkSecrets(directory: string, trees: Trees, pack?: string): Promise<Run> {
   const check = "secrets";
+  const policy = pack === undefined ? undefined : privatePolicy(pack);
+  const config = "[extend]\nuseDefault = true\n" + (policy?.rules ?? "");
   const history = trees.kind === "change" ? readHistory(directory, trees.base, trees.revision) : undefined;
   if (history?.messages.size === 0) return [{ check, status: "skipped", reason: "No commits in the range." }];
   const binary = await pinnedScanner(scanner);
@@ -166,10 +170,10 @@ export async function checkSecrets(directory: string, trees: Trees): Promise<Run
     GIT_CONFIG_NOSYSTEM: "1",
   };
   try {
-    await Bun.write(join(scratch, "gitleaks.toml"), "[extend]\nuseDefault = true\n");
+    await Bun.write(join(scratch, "gitleaks.toml"), config);
     const found = history === undefined ? await treeScan(directory, trees.head, binary, scratch, env)
       : await historyScan(history, binary, scratch, env);
-    return [verdict(check, found)];
+    return [verdict(check, findings(found, policy?.privatePath))];
   } catch {
     throw new ScannerError(scanFailure);
   } finally {

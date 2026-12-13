@@ -30,12 +30,13 @@ Run all other checks at the repository root. They ignore local edits.
 Use --base to compare HEAD with the merge base instead of checking the full tree.
 Use lint to run the profile and gates selected in mantis.core.json.
 Use check config to validate the settings without running any gates.
+For check secrets, add --private-pack to read extra rules as JSON from standard input.
 
 ${gates.map(name => name.padEnd(14) + descriptions[name]).join("\n")}
 
 Exit codes: 0 passed or skipped, 1 findings, 2 could not finish.`;
 
-async function execute(directory: string, check: Gate, scope: Scope | Trees): Promise<Run> {
+async function execute(directory: string, check: Gate | "private-secrets", scope: Scope | Trees): Promise<Run> {
   const trees = () => "head" in scope ? scope : committedTrees(directory, scope);
   try {
     switch (check) {
@@ -43,7 +44,14 @@ async function execute(directory: string, check: Gate, scope: Scope | Trees): Pr
       case "docs": return (await import("../git/docs")).checkDocs(directory, trees());
       case "suppressions": return await (await import("../git/suppressions")).checkSuppressions(directory, trees());
       case "advisories": return await (await import("../git/advisories")).checkAdvisories(directory, trees());
-      case "secrets": return await (await import("../git/secrets")).checkSecrets(directory, trees());
+      case "private-secrets":
+      case "secrets": {
+        const { checkSecrets } = await import("../git/secrets");
+        if (check === "secrets") return await checkSecrets(directory, trees());
+        if (process.stdin.isTTY) throw new ScannerError("Pipe a private pack to standard input.");
+        const input = await Bun.stdin.text().catch(() => { throw new ScannerError("Cannot read the private pack."); });
+        return await checkSecrets(directory, trees(), input);
+      }
       case "comments": return (await import("../git/comments")).checkGitComments(directory, scope);
       case "repetition": return (await import("../git/repetition")).checkGitRepetition(directory, scope);
       case "copy":
@@ -51,7 +59,7 @@ async function execute(directory: string, check: Gate, scope: Scope | Trees): Pr
     }
   } catch (error) {
     if (!(error instanceof GitInputError || error instanceof ScannerError)) throw error;
-    return [{ check, status: "refused", reason: error.message }];
+    return [{ check: check === "private-secrets" ? "secrets" : check, status: "refused", reason: error.message }];
   }
 }
 

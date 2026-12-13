@@ -344,3 +344,58 @@ test("the installed editor schema rejects extra keys and every exported template
   repo.commit();
   expect(invoke(repo.root, "check", "docs")).toEqual({ status: 0, stdout: "docs: passed (8 files)\n", stderr: "" });
 });
+
+test("a private domain cannot pass in a removed patch or a commit message, or appear in either stream", () => {
+  using repo = repository();
+  const domain = "employer.example";
+  const input = JSON.stringify({ domains: [domain] });
+  const scan = (base: string) => spawnSync(bin, ["check", "secrets", "--private-pack", "--base", base], {
+    cwd: repo.root, input, encoding: "utf8",
+  });
+  repo.write("note.md", "Start\n");
+  const base = repo.commit();
+  repo.write("note.md", "Public employerXexample\n");
+  const clean = repo.commit();
+  expect(scan(base).status).toBe(0);
+  repo.write("note.md", "See ci." + domain + "\n");
+  const introduced = repo.commit();
+  repo.write("note.md", "Public\n");
+  repo.git("add", "note.md");
+  repo.git("commit", "-qm", "Contact test@" + domain);
+  const result = scan(clean);
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain("[private-domain] note.md:1:");
+  expect(result.stdout).toContain(introduced);
+  expect(result.stdout).toContain("[private-domain] commit message:1:");
+  expect(result.stdout + result.stderr).not.toContain(domain);
+}, 90000);
+
+test("a private runner in the filename stays hidden even when a different rule finds the content", () => {
+  using repo = repository();
+  const runner = "private-runner-07";
+  repo.write(runner + ".txt", "Contact Pat\u00a0Example.\n192.0.2.15\n192.0.2.16\nbuild-01\n");
+  repo.commit();
+  const input = JSON.stringify({
+    names: ["PAT EXAMPLE"], runners: [runner], hosts: ["build-01"], ipRanges: ["192.0.2.13/30"],
+  });
+  const result = spawnSync(bin, ["check", "secrets", "--private-pack"], { cwd: repo.root, input, encoding: "utf8" });
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain("[private-name]");
+  expect(result.stdout).toContain("[private-host]");
+  expect(result.stdout.match(/\[private-ip-range\]/g)).toHaveLength(1);
+  expect(result.stdout + result.stderr).not.toContain(runner);
+}, 90000);
+
+test("an empty or invalid private pack cannot silently fall back to default rules, even for an empty range", () => {
+  using repo = repository();
+  repo.write("note.md", "Public\n");
+  repo.commit();
+  for (const input of ["", "{}", '{"names":[" "]}', '{"ipRanges":["192.0.2.0/33"]}', '{"extra":["hidden"]}']) {
+    const result = spawnSync(bin, ["check", "secrets", "--base", "HEAD", "--private-pack"], {
+      cwd: repo.root, input, encoding: "utf8",
+    });
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).not.toContain("hidden");
+  }
+});

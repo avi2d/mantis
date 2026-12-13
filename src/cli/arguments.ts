@@ -1,13 +1,12 @@
 import { parseArgs } from "node:util";
 import type { Scope } from "../git/snapshot";
-
 import { isGate, type Gate } from "../gates";
 
 type Invocation =
   | { readonly kind: "help" }
   | { readonly kind: "config" }
   | { readonly kind: "pr-description"; readonly bodyPath: string | undefined }
-  | { readonly kind: Gate | "lint"; readonly scope: Scope }
+  | { readonly kind: Gate | "lint" | "private-secrets"; readonly scope: Scope }
   | { readonly kind: "invalid"; readonly reason: string };
 
 export function parseInvocation(args: readonly string[]): Invocation {
@@ -35,9 +34,15 @@ export function parseInvocation(args: readonly string[]): Invocation {
 function scoped(check: Gate | "lint", flags: readonly string[]): Invocation {
   const option = { type: "string", multiple: true } as const;
   try {
-    const { values } = parseArgs({ args: flags, options: { scope: option, base: option } });
-    const { scope: scopes = [], base: bases = [] } = values;
-    if (scopes.length > 1 || bases.length > 1) {
+    const { values } = parseArgs({
+      args: flags,
+      options: { scope: option, base: option, "private-pack": { type: "boolean", multiple: true } },
+    });
+    const { scope: scopes = [], base: bases = [], "private-pack": packs = [] } = values;
+    if (packs.length && check !== "secrets") {
+      return { kind: "invalid", reason: "Use --private-pack only with mantis check secrets." };
+    }
+    if (scopes.length > 1 || bases.length > 1 || packs.length > 1) {
       return { kind: "invalid", reason: "Use each option only once." };
     }
     const [scope] = scopes;
@@ -51,7 +56,7 @@ function scoped(check: Gate | "lint", flags: readonly string[]): Invocation {
     if (base === "" || (scope === "change" && !base)) {
       return { kind: "invalid", reason: "Specify a Git revision with --base <ref>." };
     }
-    return { kind: check, scope: base ? { kind: "change", base } : { kind: "tree" } };
+    return { kind: packs.length ? "private-secrets" : check, scope: base ? { kind: "change", base } : { kind: "tree" } };
   } catch {
     return { kind: "invalid", reason: "Invalid options. Use mantis --help for the accepted syntax." };
   }
