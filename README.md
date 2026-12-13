@@ -1,8 +1,7 @@
 # Mantis
 
-Mantis provides two checks packages for TypeScript projects.
-Core checks files in Git commits.
-Browser checks a built site in headless Chromium.
+Mantis checks files in Git commits.
+Use the Core CLI to check a whole tree or compare changes against a base commit.
 
 ## Install
 
@@ -16,7 +15,7 @@ Run these commands from the workspace root:
 - `bun run lint`
 - `bun run typecheck`
 - `bun run test` for the tests in [tests/](tests/)
-- `bun run check:browser-pack` and `bun run check:core-pack` for the package tests in [scripts/](scripts/)
+- `bun run check:core-pack` for the package tests in [scripts/](scripts/)
 
 To run only Core, use `bun run lint:core`.
 The [base selection script](scripts/lint-base.sh) uses `MANTIS_BASE` or falls back to `origin/main`.
@@ -32,25 +31,14 @@ To pin Core to one Mantis commit instead, [install it from a Core release](docs/
 To run the comments and docs gates together, commit `mantis.core.json` with `{"lint":{"profile":"standards"}}` and run `mantis lint`.
 See the [Core command reference](docs/core-command.md) for other checks, scopes and presets.
 
-## Check a built site with Browser
-
-1. Run `npm install --save-dev @avi2dg/mantis-browser`.
-1. Run `bunx --no-install mantis-browser install` to download headless Chromium.
-1. Build your site and declare its built files in `mantis.browser.json`.
-1. Run `bunx --no-install mantis-browser check` from your repository root.
-
-See the [Browser plan and exit codes](docs/browser-pilot.md#browser-command) for routes, checks, hooks and flags.
-
 ## Where things are
 
 | Path | What it holds |
 | --- | --- |
-| `packages/browser` | The `@avi2dg/mantis-browser` package. |
 | `packages/core` | The `@avi2dg/mantis` package. |
-| `packages/shared` | Git and command result helpers that Core and Browser bundle. |
+| `packages/shared` | Git and command result helpers bundled into Core. |
 
 ## Related topics
 
 - [Publish Core to npm](docs/npm-release.md)
-- [Browser pilot acceptance criteria](docs/browser-pilot.md)
 - [Core acceptance](docs/core-acceptance.md)

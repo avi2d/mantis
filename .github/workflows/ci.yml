@@ -35,7 +35,6 @@ jobs:
         env:
           MANTIS_BASE: ${{ github.event.pull_request.base.sha || 'HEAD' }}
       - run: bash scripts/release-notes.sh "$(jq -er .version package.json)"
-      - run: bun run build
       - run: git diff --exit-code
       - run: bun run typecheck
 
@@ -49,18 +48,6 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: bun run test
-
-  browser-macos:
-    if: github.event_name != 'pull_request'
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - run: bun run check:browser-pack
 
   core-pack:
     runs-on: ubuntu-latest
@@ -98,7 +85,7 @@ jobs:
       - run: bun run check:core-pack
 
   checks:
-    needs: [static, unit, browser-macos, core-pack, core-pack-macos]
+    needs: [static, unit, core-pack, core-pack-macos]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -106,11 +93,10 @@ jobs:
       - name: Verify the required jobs for this event
         env:
           RESULTS: ${{ toJSON(needs) }}
-          BROWSER: ${{ github.event_name == 'pull_request' && 'skipped' || 'success' }}
           CORE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'success' || 'skipped' }}
         run: |
           jq -e '
             .static.result == "success" and .unit.result == "success" and
             ."core-pack".result == "success" and
-            ."browser-macos".result == env.BROWSER and ."core-pack-macos".result == env.CORE
+            ."core-pack-macos".result == env.CORE
           ' <<< "$RESULTS"
