@@ -127,7 +127,22 @@ Do not grant an edit exemption just because a repository declares a generated fi
 A run may reuse a report only when the inputs, paths, settings and tool identity match.
 Reusing a report must preserve refusals, including a scanner that analyzed no files.
 A project's declared policy determines whether a route or file is irrelevant.
-Start with reuse inside one run, not a persistent cache.
+
+### What a comment run can share
+
+The [Git adapter](../src/git/comments.ts) resolves `HEAD` once so the settings and source come from the same commit.
+Change scope compares that commit with the unique merge base, even if the base branch has advanced.
+Git supplies the old and new paths for a rename.
+The adapter selects applicable files before requesting content and reads each distinct source blob once in a batch.
+
+A Git blob identifies bytes, not a language.
+The same bytes can be valid TSX but invalid TypeScript.
+The [parser](../src/comments/source.ts) shares parsed comments or a parse failure only for the same text and language mode within one run.
+Each file keeps its own path, exclusions, and comparison with the original.
+
+The [reuse tests](../tests/comment-reuse.test.ts) count three parser calls for 32 files with three distinct TypeScript sources.
+The [Git tests](../tests/git-comments.test.ts) check that 32 copies of a single source produce 32 separate findings with one parse.
+They also cover a dirty checkout, renamed files, and invalid settings.
 
 ## Results
 
@@ -166,6 +181,7 @@ The [report tests](../tests/report.test.ts) exercise the stream and exit rules i
 ### Decided by the agent
 
 - Compare parsed comments because line changes alone miss changes in syntax and license status.
+- Share syntax within a run rather than sharing a verdict across paths, since the path can change which policy applies.
 - Keep the previous implementation in Git history as a comparison point, not a dependency of the rebuild.
 - Use the published package and consumer behavior as evidence because workspace tests cannot prove what a caller installs.
 
