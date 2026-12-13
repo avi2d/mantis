@@ -160,3 +160,13 @@ test("retargeting a suppression does not report the same ticket again", () => {
     status: "checked", findings: [{ line: 1, rule: "suppression" }],
   });
 });
+
+test("an unfinished code or comment comparison cannot pass as a clean edit", () => {
+  for (const [oldLine, newLine] of [["a();", "b();"], ["// a", "// b"]] as const) {
+    const rewrite = (line: string) => block + "\n" + (line + "\n").repeat(3000);
+    const original = { path, text: rewrite(oldLine) };
+    expect(inspectComments({ path, text: rewrite(newLine), original }, policy)).toEqual({
+      status: "timeout", path,
+    });
+  }
+});

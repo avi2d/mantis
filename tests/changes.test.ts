@@ -11,6 +11,7 @@ function parsed(text: string) {
 function lines(before: string, after: string) {
   const proposed = parsed(after);
   const matches = matchComments(parsed(before), proposed);
+  if (!matches) throw new Error("Comment comparison timed out.");
   return proposed.comments.filter(comment => !matches.has(comment)).map(comment => comment.line);
 }
 

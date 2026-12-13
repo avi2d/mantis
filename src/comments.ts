@@ -18,6 +18,7 @@ type Finding = { readonly rule: Rule; readonly line: number; readonly fix: strin
 type Report =
   | { readonly status: "checked"; readonly path: string; readonly findings: readonly Finding[] }
   | { readonly status: "skipped"; readonly path: string; readonly reason: "generated" | "unsupported" | "unchanged" | "no-rules" }
+  | { readonly status: "timeout"; readonly path: string }
   | { readonly status: "unreadable"; readonly path: string; readonly source: "original" | "proposed" };
 
 const record = /\bADR[\s-]\d+\b|\bdocs\/adr\b/;
@@ -60,6 +61,7 @@ export function inspectComments(
     const before = parseComments(previous, original.text);
     if (!before) return { status: "unreadable", path: original.path, source: "original" };
     const matches = matchComments({ text: original.text, comments: before }, { text, comments });
+    if (!matches) return { status: "timeout", path };
     const checkTargets = candidates.some(({ rule }) => rule === "suppression");
     const oldTargets = checkTargets ? suppressionTargets(original.text, before) : undefined;
     const newTargets = checkTargets ? suppressionTargets(text, comments) : undefined;

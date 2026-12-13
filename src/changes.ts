@@ -1,6 +1,8 @@
 import { diffArrays } from "diff";
 import type { ParsedComment } from "./source";
 
+const comparisonBudgetMs = 50;
+
 type ParsedSource = { readonly text: string; readonly comments: readonly ParsedComment[] };
 
 function splitSource({ text, comments }: ParsedSource) {
@@ -32,6 +34,7 @@ function same(left: ParsedComment, right: ParsedComment) {
 }
 
 function compareRegions(before: ParsedSource, after: ParsedSource) {
+  const deadline = performance.now() + comparisonBudgetMs;
   const left = splitSource(before);
   const right = splitSource(after);
   const removed: ParsedComment[] = [];
@@ -42,9 +45,13 @@ function compareRegions(before: ParsedSource, after: ParsedSource) {
   function compare() {
     const oldGroup = left.takeBefore(i);
     const newGroup = right.takeBefore(j);
-    if (!oldGroup.length && !newGroup.length) return;
+    if (!oldGroup.length && !newGroup.length) return true;
+    const timeout = deadline - performance.now();
+    if (timeout <= 0) return false;
+    const changes = diffArrays(oldGroup, newGroup, { comparator: same, timeout });
+    if (!changes) return false;
     let index = 0;
-    for (const change of diffArrays(oldGroup, newGroup, { comparator: same })) {
+    for (const change of changes) {
       for (const comment of change.value) {
         if (change.added) added.push(comment);
         else {
@@ -54,20 +61,25 @@ function compareRegions(before: ParsedSource, after: ParsedSource) {
         }
       }
     }
+    return true;
   }
 
-  for (const change of diffArrays(left.lines, right.lines)) {
+  const timeout = deadline - performance.now();
+  if (timeout <= 0) return undefined;
+  const lines = diffArrays(left.lines, right.lines, { timeout });
+  if (!lines) return undefined;
+  for (const change of lines) {
     if (change.added) j += change.count;
     else if (change.removed) i += change.count;
     else {
       for (let n = 0; n < change.count; n++) {
-        compare();
+        if (!compare()) return undefined;
         i++;
         j++;
       }
     }
   }
-  compare();
+  if (!compare() || performance.now() >= deadline) return undefined;
   return { removed, added, matches };
 }
 
@@ -77,7 +89,9 @@ function withStatement(text: string, comment: ParsedComment) {
 }
 
 export function matchComments(before: ParsedSource, after: ParsedSource) {
-  const { removed, added, matches } = compareRegions(before, after);
+  const regions = compareRegions(before, after);
+  if (!regions) return undefined;
+  const { removed, added, matches } = regions;
   const moves = new Map<string, ParsedComment[]>();
   for (const comment of removed) {
     const unit = withStatement(before.text, comment);
