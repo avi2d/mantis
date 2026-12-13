@@ -24,7 +24,7 @@ function regular(mode: string) {
 
 function readTree(directory: string, revision: string, only?: string) {
   const entries = new Map<string, Entry>();
-  const args = only ? ["-z", "--full-tree", revision, "--", only] : ["-rz", "--full-tree", revision];
+  const args = only ? ["-z", "--full-tree", revision, "--", only] : ["-rtz", "--full-tree", revision];
   const tree = gitText(directory, ["ls-tree", ...args], "Could not read the committed tree.");
   for (const field of fields(tree)) {
     const [, mode, id, path] = /^(\d+) (?:blob|commit|tree) ([a-f0-9]+)\t(.+)$/s.exec(field) ?? [];

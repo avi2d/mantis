@@ -1,7 +1,7 @@
 import * as babel from "@babel/parser";
 import { expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkGitComments } from "../src/git/comments";
@@ -69,6 +69,17 @@ test("a tree with no sources cannot pass or hide an invalid comment policy", () 
     repo.commit();
     expect(checkGitComments(repo.root)[0].status).toBe("refused");
   }
+});
+
+test("neither scope treats a directory at the settings path as absent configuration", () => {
+  using repo = repository();
+  repo.write("source.ts", "const value = 1;");
+  const base = repo.commit();
+  mkdirSync(join(repo.root, config));
+  repo.write(config + "/other.txt", "not a config file");
+  repo.commit();
+  expect(checkGitComments(repo.root)[0].status).toBe("refused");
+  expect(checkGitComments(repo.root, { kind: "change", base })[0].status).toBe("refused");
 });
 
 test("checking duplicate blobs does not spawn Git or parse once per file", () => {
