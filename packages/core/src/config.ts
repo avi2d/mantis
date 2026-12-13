@@ -2,7 +2,7 @@ import { Result, Schema, SchemaIssue } from "effect";
 import type { Document } from "effect/JsonSchema";
 import { CommentSettings } from "./comment-settings";
 import { policyFields } from "./policy-settings";
-import { gateNames, isGateName, profileNames } from "./registry";
+import { type GateName, gateNames, isGateName, profileNames } from "./registry";
 
 const shapeOptions = { onExcessProperty: "error" } as const;
 
@@ -20,14 +20,32 @@ export type Config = typeof ConfigSchema.Type;
 const decode = Schema.decodeUnknownResult(ConfigSchema, shapeOptions);
 const format = SchemaIssue.makeFormatterStandardSchemaV1();
 
-export function decodeConfig(source: string): Config {
+const settings = {
+  "adr-index": "adrIndex",
+  advisories: "advisories",
+  comments: "comments",
+  copy: "copy",
+  "css-size": "cssSize",
+  docs: "docs",
+  repetition: undefined,
+  secrets: undefined,
+  suppressions: undefined,
+} as const satisfies Record<GateName, Exclude<keyof Config, "lint"> | undefined>;
+
+function selectedSettings(value: unknown, gate: GateName): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+  const key = settings[gate];
+  return Object.fromEntries(Object.entries(value).filter(([field]) => field === key));
+}
+
+export function decodeConfig(source: string, gate?: GateName): Config {
   let value: unknown;
   try {
     value = JSON.parse(source);
   } catch {
     throw new Error("mantis.core.json is not valid JSON.");
   }
-  const result = decode(value);
+  const result = decode(gate === undefined ? value : selectedSettings(value, gate));
   if (Result.isFailure(result)) {
     const path = format(result.failure.issue).issues[0]?.path;
     const where = path?.length ? ` at ${JSON.stringify(path.map(String).join("."))}` : "";
