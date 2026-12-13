@@ -1,0 +1,25 @@
+name: toolkit
+
+on:
+  push:
+    branches: [toolkit/mantis]
+
+permissions:
+  contents: read
+
+jobs:
+  comments:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run typecheck
+      - name: Compare edits without Git on the search path
+        run: env PATH="" "$(command -v bun)" test tests/changes.test.ts tests/comments.test.ts
+      - run: bun test tests/committed-comments.test.ts
+      - run: bun run comments
