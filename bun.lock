@@ -33,7 +33,7 @@
         "effect": "4.1.6",
         "github-slugger": "2.0.0",
         "knip": "6.48.0",
-        "mantis-toolkit": "github:avi2d/mantis#7c2225477012d0f9d138c171931574246fe7b517",
+        "mantis-toolkit": "github:avi2d/mantis#651455fa3071fe8c7de60cc5e4823adc2e634653",
         "mdast-util-from-markdown": "2.0.2",
         "mdast-util-gfm-table": "2.0.1",
         "micromark-extension-gfm-table": "2.1.2",
@@ -421,7 +421,7 @@
 
     "longest-streak": ["longest-streak@3.1.0", "", {}, "sha512-9Ri+o0JYgehTaVBBDoMqIl8GXtbWg711O3srftcHhZ0dqnETqLaoIK0x17fUw9rFSlK/0NlsKe0Ahhyl5pXE2g=="],
 
-    "mantis-toolkit": ["mantis-toolkit@github:avi2d/mantis#7c22254", { "dependencies": { "@babel/parser": "7.29.17", "diff": "9.0.0" } }, "avi2d-mantis-7c22254", "sha512-ig89KBZjioplu0+gxw568o9c7hHhTlFdp50VgSepVk8+QBmFvKkY/H+L9+mzw7nE91HR1E7aY2ylkiVxXRELAw=="],
+    "mantis-toolkit": ["mantis-toolkit@github:avi2d/mantis#651455f", { "dependencies": { "@babel/parser": "7.29.17", "diff": "9.0.0" } }, "avi2d-mantis-651455f", "sha512-FOO1s5nnrJzkDvWyIvLK9SySMIT+qDG2IWaIcUqchIw9GkiZwijECtVIAdN0IpNP9BHcuibVPWlt//bP1hu93A=="],
 
     "markdown-table": ["markdown-table@3.1.0", "", {}, "sha512-xpeSCdM+B+6P3ncfgaB7FoDbtJ30xAe6Z18TGT7AgXJsHqCElCICZovQqdRMm7kHgpTyYv36EupqewoFFSB8vw=="],
 
