@@ -1,35 +1,21 @@
 # Vision
 
-A project can adopt one check and get the same verdict wherever it runs on the same evidence.
-Mantis serves maintainers and tool authors who need to judge a change against a declared policy.
-Mantis owns the rules, the evidence each rule needs and the result it returns.
+Mantis helps developers spot problems in the change they are making.
+A developer can use one tool, act on its findings, and leave the rest of the project alone.
 
-## Independent adoption
+## What earns a place
 
-- Let a caller choose one check without taking on unrelated tools, even when separate checks need separate proof.
-
-## One rule across callers
-
-- Keep rules independent of how callers gather evidence, even when each caller needs a different way to supply it.
-
-## Work proportional to the question
-
-- Reuse identical inputs and skip irrelevant work, but examine unchanged material when a narrower check could miss a violation.
-
-## Honest results
-
-- Distinguish a pass, a skip, a finding and a refusal, even when refusing incomplete evidence blocks a change.
-
-## Proof from the shipped artifact
-
-- Verify the result in the caller's environment rather than relying on tests of the implementation alone.
+Start with a change someone makes and a problem they encounter.
+Prefer an existing tool when it answers the question directly.
+A Mantis tool needs a concrete example where it helps and another where it must stay quiet.
+Test both through the way the developer uses it.
 
 ## Scope
 
-- Projects choose their policies and exceptions.
-- Other tools own how they run and how people configure them.
-- Projects own how they build, test and release their work.
-- Agent tools own how they obtain context and authorize edits.
+Each tool takes the input it needs and explains what it found and where.
+If it cannot tell, it says what is missing.
+Using a tool does not require adopting a project layout, a configuration file, or other Mantis tools.
 
-A change aligns when it lets a caller reuse a rule with less setup or less work while preserving the verdict.
-A change should be resisted when it requires unrelated tools, hides missing evidence or takes a policy decision away from the project.
+The project chooses the rules and exceptions.
+The caller decides whether to show a hint, stop a write, or fail a job.
+Mantis does not own the editor, the build, or the release process.
