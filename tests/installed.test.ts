@@ -55,11 +55,28 @@ test("config checks the committed policy, not staged fixes or only the settings 
   expect(invalid.status).toBe(1);
   expect(invalid.stdout).toContain("[invalid-setting] mantis.core.json:");
   expect(invalid.stdout).toContain("cssSize.maxLines");
+  expect(invalid.stdout).toContain("positive integer");
   expect(invalid.stderr).toBe("");
   expect(invoke(repo.root, "check", "comments").status).toBe(0);
   repo.commit();
   expect(config()).toEqual({ status: 0, stdout: "config: passed\n", stderr: "" });
   expect(invoke(repo.root, "check", "config", "--base", "HEAD").status).toBe(2);
+});
+
+test("config explains duplicate and unknown keys without echoing invalid values", () => {
+  using repo = repository();
+  for (const [lint, fix] of [
+    [{ gates: ["comments", "comments"] }, "only once"],
+    [{ gate: "private-value" }, "unknown key"],
+    [{ profile: "private-value" }, "standards"],
+  ] as const) {
+    repo.write("mantis.core.json", JSON.stringify({ lint }));
+    repo.commit();
+    const result = invoke(repo.root, "check", "config");
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain(fix);
+    expect(result.stdout).not.toContain("private-value");
+  }
 });
 
 test("broken JSON is a config finding, but unreadable bytes cannot count as a completed check", () => {

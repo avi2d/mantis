@@ -1,7 +1,10 @@
 import * as v from "valibot";
 import { jsonObject, repoPath, section } from "../settings";
 
-const prefix = v.pipe(v.string(), v.regex(/^[A-Za-z][A-Za-z0-9_-]*$/));
+const prefix = v.pipe(v.string(), v.regex(
+  /^[A-Za-z][A-Za-z0-9_-]*$/,
+  "Start with a letter and use only ASCII letters, digits, underscores and hyphens.",
+));
 export const comments = section({
   generatedFiles: v.exactOptional(v.array(repoPath)),
   trackerKeyPrefixes: v.exactOptional(v.array(prefix)),

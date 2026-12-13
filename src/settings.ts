@@ -11,4 +11,5 @@ export function section<const T extends v.ObjectEntries>(entries: T) {
 
 export const repoPath = v.pipe(v.string(), v.regex(
   /^(?!\/|[A-Za-z]:)(?!(?:[^/]+\/)*\.{1,2}(?:\/|$))[^/\\\p{Cc}]+(?:\/[^/\\\p{Cc}]+)*$/u,
+  "Use a path relative to the repository root without . or .. segments.",
 ));
