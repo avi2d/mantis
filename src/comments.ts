@@ -1,4 +1,5 @@
-import { changedComments } from "./changes";
+import { matchComments } from "./changes";
+import { suppression, suppressionTargets } from "./suppressions";
 import { language, parseComments, type ParsedComment, type Source } from "./source";
 
 const advice = {
@@ -19,7 +20,6 @@ type Report =
   | { readonly status: "skipped"; readonly path: string; readonly reason: "generated" | "unsupported" | "unchanged" | "no-rules" }
   | { readonly status: "unreadable"; readonly path: string; readonly source: "original" | "proposed" };
 
-const suppression = /(?:@ts-(?:expect-error|ignore|nocheck)\b|\b(?:eslint|oxlint|stylelint)-disable\b|\b(?:biome|prettier)-ignore\b|\bjscpd:ignore\b)/;
 const record = /\bADR[\s-]\d+\b|\bdocs\/adr\b/;
 const issue = /\b(?:issue|pr|fixes|closes)\s+#\d+\b|\b[\w.-]+\/[\w.-]+#\d+\b|\bhttps?:\/\/[^\s]+\/(?:issues|pull)\/\d+\b/i;
 
@@ -52,18 +52,22 @@ export function inspectComments(
     ? new RegExp(`\\b(?:${trackerKeyPrefixes.map(literalPrefix).join("|")})-\\d+\\b`)
     : undefined;
   const selected = [...new Set(rules)];
-  const candidates = comments.flatMap(comment => selected
+  let candidates = comments.flatMap(comment => selected
     .filter(rule => matches(rule, comment, tracker))
     .map(rule => ({ comment, rule })));
 
-  let changed: ReadonlySet<ParsedComment> | undefined;
   if (candidates.length && original && previous) {
     const before = parseComments(previous, original.text);
     if (!before) return { status: "unreadable", path: original.path, source: "original" };
-    changed = changedComments({ text: original.text, comments: before }, { text, comments });
+    const matches = matchComments({ text: original.text, comments: before }, { text, comments });
+    const checkTargets = candidates.some(({ rule }) => rule === "suppression");
+    const oldTargets = checkTargets ? suppressionTargets(original.text, before) : undefined;
+    const newTargets = checkTargets ? suppressionTargets(text, comments) : undefined;
+    candidates = candidates.filter(({ comment, rule }) => {
+      const prior = matches.get(comment);
+      return !prior || (rule === "suppression" && oldTargets?.get(prior) !== newTargets?.get(comment));
+    });
   }
-  const findings = candidates
-    .filter(({ comment }) => !changed || changed.has(comment))
-    .map(({ comment, rule }) => ({ rule, line: comment.line, fix: advice[rule] }));
+  const findings = candidates.map(({ comment, rule }) => ({ rule, line: comment.line, fix: advice[rule] }));
   return { status: "checked", path, findings };
 }

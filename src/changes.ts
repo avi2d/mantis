@@ -36,16 +36,22 @@ function compareRegions(before: ParsedSource, after: ParsedSource) {
   const right = splitSource(after);
   const removed: ParsedComment[] = [];
   const added: ParsedComment[] = [];
+  const matches = new Map<ParsedComment, ParsedComment>();
   let i = 0;
   let j = 0;
   function compare() {
     const oldGroup = left.takeBefore(i);
     const newGroup = right.takeBefore(j);
     if (!oldGroup.length && !newGroup.length) return;
+    let index = 0;
     for (const change of diffArrays(oldGroup, newGroup, { comparator: same })) {
       for (const comment of change.value) {
-        if (change.removed) removed.push(comment);
         if (change.added) added.push(comment);
+        else {
+          const previous = oldGroup[index++];
+          if (change.removed) removed.push(comment);
+          else if (previous) matches.set(comment, previous);
+        }
       }
     }
   }
@@ -62,7 +68,7 @@ function compareRegions(before: ParsedSource, after: ParsedSource) {
     }
   }
   compare();
-  return { removed, added };
+  return { removed, added, matches };
 }
 
 function withStatement(text: string, comment: ParsedComment) {
@@ -70,19 +76,20 @@ function withStatement(text: string, comment: ParsedComment) {
   return text.slice(comment.start, comment.statementEnd).replace(/\r\n?/g, "\n");
 }
 
-export function changedComments(before: ParsedSource, after: ParsedSource) {
-  const { removed, added } = compareRegions(before, after);
-  const moves = new Map<string, number>();
+export function matchComments(before: ParsedSource, after: ParsedSource) {
+  const { removed, added, matches } = compareRegions(before, after);
+  const moves = new Map<string, ParsedComment[]>();
   for (const comment of removed) {
     const unit = withStatement(before.text, comment);
-    if (unit) moves.set(unit, (moves.get(unit) ?? 0) + 1);
+    if (!unit) continue;
+    const copies = moves.get(unit);
+    if (copies) copies.push(comment);
+    else moves.set(unit, [comment]);
   }
-  const changed = new Set<ParsedComment>();
   for (const comment of added) {
     const unit = withStatement(after.text, comment);
-    const count = unit ? moves.get(unit) : 0;
-    if (unit && count) moves.set(unit, count - 1);
-    else changed.add(comment);
+    const previous = unit && moves.get(unit)?.pop();
+    if (previous) matches.set(comment, previous);
   }
-  return changed;
+  return matches;
 }

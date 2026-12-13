@@ -7,6 +7,7 @@ export type ParsedComment = {
   readonly block: boolean;
   readonly licenseHeader: boolean;
   readonly line: number;
+  readonly endLine: number;
   readonly start: number;
   readonly end: number;
   readonly statementEnd: number | undefined;
@@ -57,7 +58,7 @@ export function parseComments(mode: Language, text: string): readonly ParsedComm
     headerEnd = header ? end : undefined;
     comments.push({
       value: body, block: type === "CommentBlock", licenseHeader: header && license.test(body),
-      line: loc.start.line, start, end, statementEnd: statementEnds.get(start),
+      line: loc.start.line, endLine: loc.end.line, start, end, statementEnd: statementEnds.get(start),
     });
   }
   return comments;

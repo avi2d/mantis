@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { changedComments } from "../src/changes";
+import { matchComments } from "../src/changes";
 import { parseComments } from "../src/source";
 
 function parsed(text: string) {
@@ -9,7 +9,9 @@ function parsed(text: string) {
 }
 
 function lines(before: string, after: string) {
-  return [...changedComments(parsed(before), parsed(after))].map(comment => comment.line);
+  const proposed = parsed(after);
+  const matches = matchComments(parsed(before), proposed);
+  return proposed.comments.filter(comment => !matches.has(comment)).map(comment => comment.line);
 }
 
 test("changing a number does not introduce the neighboring comment again", () => {

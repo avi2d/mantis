@@ -106,3 +106,57 @@ test("moving a suppression up or down cannot silence a different statement", () 
     }
   }
 });
+
+test("deleting the suppressed line cannot hide a type error on the following line", () => {
+  const first = "const first: number = true;";
+  const second = "const second: number = false;";
+  for (const marker of [directive, "// @ts-" + "expect-error"]) {
+    for (const gap of ["", "\n// reason\n"]) {
+      const prefix = "function run() {\n" + marker + "\n" + gap;
+      const original = { path, text: prefix + first + "\n" + second + "\n}" };
+      const text = prefix + second + "\n}";
+      expect(inspectComments({ path, text, original }, policy)).toEqual({
+        status: "checked", path, findings: [{ line: 2, rule: "suppression", fix: expect.any(String) }],
+      });
+    }
+  }
+});
+
+test("inserting a new target under a line directive or replacing its inline code counts as a suppression", () => {
+  const disable = "// eslint-" + "disable-";
+  const next = disable + "next-line\n";
+  const inline = " " + disable + "line";
+  for (const [before, text] of [
+    [next + "a();", next + "b();\na();"],
+    ["a();" + inline, "b();" + inline],
+    [directive + "\na();", directive + "\nb();"],
+  ] as const) {
+    expect(inspectComments({ path, text, original: { path, text: before } }, policy)).toMatchObject({
+      status: "checked", findings: [{ line: 1, rule: "suppression" }],
+    });
+  }
+});
+
+test("moving an intact suppressed declaration or editing below a file directive does not add a suppression", () => {
+  const unit = directive + "\nconst first: number = true;\n";
+  const rest = "a();\nb();\nc();\n";
+  const file = "// @ts-" + "nocheck\n";
+  for (const [before, text] of [
+    [unit + rest, rest + unit],
+    [unit + rest, unit.replaceAll("\n", "\r\n") + "other();\n"],
+    [file + rest, file + "other();\n"],
+  ] as const) {
+    expect(inspectComments({ path, text, original: { path, text: before } }, policy)).toEqual({
+      status: "checked", path, findings: [],
+    });
+  }
+});
+
+test("retargeting a suppression does not report the same ticket again", () => {
+  const marker = directive + " Issue #1\n";
+  const original = { path, text: marker + "a();\nb();" };
+  const text = marker + "b();";
+  expect(inspectComments({ path, text, original }, policy)).toMatchObject({
+    status: "checked", findings: [{ line: 1, rule: "suppression" }],
+  });
+});
