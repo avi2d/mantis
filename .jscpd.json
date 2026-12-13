@@ -1,5 +1,0 @@
-{
-  "path": ["packages"],
-  "format": ["typescript"],
-  "ignore": ["**/*.d.ts"]
-}
