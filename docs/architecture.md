@@ -95,6 +95,54 @@ Callers must not infer that a check ran from exit 0 alone.
 - Keep the previous implementation in Git history as a comparison point, not a dependency of the rebuild.
 - Use the published package and consumer behavior as evidence because workspace tests cannot prove what a caller installs.
 
+## Checks responsibility map
+
+This is the agent's classification of the 47 commands and 32 export keys in the [Checks manifest](https://github.com/avi2d/checks/blob/0f0726c1303f06c6c86bd57a5df5796377493e96/package.json).
+It assigns responsibilities, not a promise to reproduce every command or export.
+A command that both checks and writes splits at the verdict.
+The project owns the write.
+
+### Commands
+
+| Current command | Responsibility after the split |
+| --- | --- |
+| `checks-comment-gate`, `checks-css-size`, `checks-copy` | Core judges text and limits on supplied files. |
+| `checks-docs`, `checks-adr-index` | Core checks links, declared templates and index consistency, while projects generate indexes and choose prose rules. |
+| `checks-repetition`, `checks-suppressions-ratchet` | Core compares counts or reports from native scanners. |
+| `checks-advisories`, `checks-secrets`, `checks-pr-text` | Core judges scanner results using private rules and pull request text supplied by CI. |
+| `checks-commit-identity`, `checks-commit-title` | Optional checks judge commit metadata against the project's allowed identities and title rules. |
+| `checks-effect-scope`, `checks-lint-coverage`, `checks-no-plain-js` | Optional checks compare declared paths with actual coverage without writing project config. |
+| `checks-ci-wiring`, `checks-plain-steps`, `checks-no-mistakes-test` | Projects own workflow requirements until a second project needs the same validator. |
+| `checks-test-layout`, `checks-quarantine-clock` | Optional checks judge test structure and expiry without running tests. |
+| `checks-browser` | Browser checks pages built by the project, which owns product assertions. |
+| `checks-frontend-syntax`, `checks-graphwalk` | Native linters and dependency tools run with optional presets. |
+| `checks-lint` | Core runs selected checks while projects compose commands from different tools. |
+| `checks-local-tests`, `checks-vendor` | Agent tools enforce execution permissions and retrieve dependency source. |
+| `checks-test`, `checks-flake` | Test runners and CI execute suites and record seeds, independently of the skip reason rule. |
+| `checks-mutation`, `checks-mutation-scope`, `checks-mutation-baseline`, `checks-mutation-merge` | The mutation tool and CI own runs, selection, stored baselines and shards. |
+| `checks-mutation-compare`, `checks-subsumed-tests` | Mutation reporting owns comparisons until a consumer demonstrates a missing check. |
+| `checks-ci`, `checks-workflows`, `checks-setup`, `checks-docs-only`, `checks-whole-tree-run` | Projects and CI own setup, workflow generation, change classification and issue management. |
+| `checks-changelog`, `checks-release-notes`, `checks-release-report`, `checks-release-pr` | Release tooling owns changelogs, notes and release preparation. |
+| `checks-release-preflight`, `checks-release-publish`, `checks-release-tag`, `checks-production-gate` | Release and deployment systems own publication prerequisites, tags and promotion. |
+
+### Exports
+
+| Current export | Owner and replacement boundary |
+| --- | --- |
+| `./config`, `./scripts/comment-matchers.ts`, `./scripts/prose-matchers.ts`, `./scripts/test-skips.ts`, `./templates/*` | Core exposes settings and rule results, including missing skip reasons, rather than internal matchers. |
+| `./oxlint`, `./knip`, `./dependency-cruiser`, `./stylelint`, `./tsconfig.effect.json` | Optional presets for native tools. |
+| `./knip-base.json`, `./dependency-cruiser.config.js` | Preset internals unless a consumer requires direct access. |
+| `./browser-config`, `./browser-hooks.ts`, `./browser-checks.json`, `./screen-sizes.ts`, `./core/chrome-path.ts` | Browser checks the routes and viewports the project selects. |
+| `./block-screens.ts`, `./site-test.ts` | Product test helpers belong to the test suite. |
+| `./local-tests`, `./local-test-preload` | Agent and runner policies belong to the host. |
+| `./testing/test.ts`, `./testing/run-effect.ts`, `./testing/test-report.ts`, `./stryker.preset.js` | Test and mutation tooling own execution and reporting. |
+| `./delivery/gitleaks.ts`, `./delivery/gitleaks.toml` | The scanner adapter runs the scanner with policy supplied by the consumer. |
+| `./core/git.ts`, `./core/main.ts`, `./core/bun-platform.ts`, `./core/command-output.ts`, `./dependencies/cache-root.ts` | Private adapter and runtime helpers, not a shared public utility package. |
+
+The manifest cannot reveal imports that bypass package exports.
+Dotfiles also refers directly to files under `@avi2dg/checks/src/delivery/`.
+Each migration must search the consumer's code, scripts and workflows for those paths before removing Checks.
+
 ## Delivery and proof
 
 | Order | Work | Evidence before moving on |
