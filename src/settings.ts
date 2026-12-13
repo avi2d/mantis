@@ -2,8 +2,8 @@ import * as v from "valibot";
 
 export const configPath = "mantis.core.json";
 
-export const jsonObject = v.pipe(v.unknown(), v.check(value =>
-  typeof value === "object" && value !== null && !Array.isArray(value)));
+export const jsonObject = v.custom<Record<string, unknown>>(value =>
+  typeof value === "object" && value !== null && !Array.isArray(value));
 
 export function section<const T extends v.ObjectEntries>(entries: T) {
   return v.exactOptional(v.pipe(jsonObject, v.strictObject(entries)));
