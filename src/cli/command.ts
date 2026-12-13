@@ -23,8 +23,10 @@ const help = `Usage: mantis check comments [--scope tree|change] [--base <ref>]
        mantis check <gate> [--scope tree|change] [--base <ref>]
        mantis lint [--scope tree|change] [--base <ref>]
        mantis check config
+       mantis check pr-description [body.md]
 
-Run at the repository root. All checks ignore local edits.
+For pr-description, supply a Markdown file or a pull_request event in GITHUB_EVENT_PATH.
+Run all other checks at the repository root. They ignore local edits.
 Use --base to compare HEAD with the merge base instead of checking the full tree.
 Use lint to run the profile and gates selected in mantis.core.json.
 Use check config to validate the settings without running any gates.
@@ -91,10 +93,20 @@ async function main(args: readonly string[]) {
     return 2;
   }
   const directory = process.cwd();
-  const run = invocation.kind === "config"
-    ? (await import("../git/config")).checkGitConfig(directory)
-    : invocation.kind === "lint" ? await lintRun(directory, invocation.scope)
-    : await execute(directory, invocation.kind, invocation.scope);
+  let run: Run;
+  switch (invocation.kind) {
+    case "pr-description":
+      run = await (await import("./pr-description")).checkPrDescription(invocation.bodyPath, process.env.GITHUB_EVENT_PATH);
+      break;
+    case "config":
+      run = (await import("../git/config")).checkGitConfig(directory);
+      break;
+    case "lint":
+      run = await lintRun(directory, invocation.scope);
+      break;
+    default:
+      run = await execute(directory, invocation.kind, invocation.scope);
+  }
   const { stdout, stderr, exitCode } = renderRun(run);
   if (stdout) console.log(stdout);
   if (stderr) console.error(stderr);

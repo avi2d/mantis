@@ -306,3 +306,21 @@ test("lint refuses empty enrollment and reports each profile finding once even i
   expect(result.stderr).toContain("css-size: refused:");
   expect(invoke(repo.root, "check", "docs").status).toBe(1);
 });
+
+test("a fenced heading cannot fill a missing PR section and a file takes precedence over an invalid event", () => {
+  const body = join(consumer, "body.md");
+  const headings = ["Why", "What changed", "Before and After", "How it was checked", "What is out of scope or left"];
+  const description = headings.map(title => "## " + title).join("\n\n");
+  const event = join(consumer, "event.json");
+  const run = (...args: string[]) => spawnSync(bin, ["check", "pr-description", ...args], {
+    cwd: consumer, encoding: "utf8", env: { ...process.env, GITHUB_EVENT_PATH: event },
+  });
+  writeFileSync(event, JSON.stringify({ pull_request: { body: 42 } }));
+  expect(run().status).toBe(2);
+  writeFileSync(body, description);
+  expect(run(body).status).toBe(0);
+  writeFileSync(event, JSON.stringify({ pull_request: { body: description.replace("## Why", "~~~\n## Why\n~~~") } }));
+  const result = run();
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain('missing heading "Why"');
+});

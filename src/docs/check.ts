@@ -1,7 +1,8 @@
 import type { Root } from "mdast";
 import type { Finding } from "../result";
 import { markdownNodes, parseMarkdown } from "../text/markdown";
-import { headingText, localTarget, markdownAnchors, markdownLinks, type MarkdownLink } from "./links";
+import { headingText } from "../text/markdown";
+import { localTarget, markdownAnchors, markdownLinks, type MarkdownLink } from "./links";
 import { templateOutline, type TemplateName } from "./templates";
 
 export function outlineFindings(document: Root, path: string, template: TemplateName): readonly Finding[] {

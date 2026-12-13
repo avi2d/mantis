@@ -6,12 +6,19 @@ import { isGate, type Gate } from "../gates";
 type Invocation =
   | { readonly kind: "help" }
   | { readonly kind: "config" }
+  | { readonly kind: "pr-description"; readonly bodyPath: string | undefined }
   | { readonly kind: Gate | "lint"; readonly scope: Scope }
   | { readonly kind: "invalid"; readonly reason: string };
 
 export function parseInvocation(args: readonly string[]): Invocation {
   const [command, check, ...flags] = args;
   if (command === "--help" && args.length === 1) return { kind: "help" };
+  if (command === "check" && check === "pr-description") {
+    const [bodyPath] = flags;
+    return flags.length > 1 || bodyPath?.startsWith("-")
+      ? { kind: "invalid", reason: "Use mantis check pr-description [body.md]." }
+      : { kind: "pr-description", bodyPath };
+  }
   if (command === "check" && check === "config") {
     return flags.length === 0
       ? { kind: "config" }

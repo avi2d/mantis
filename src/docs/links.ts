@@ -1,16 +1,10 @@
 import GithubSlugger from "github-slugger";
 import type { RootContent } from "mdast";
 import { posix } from "node:path";
+import { headingText } from "../text/markdown";
 import { htmlElements } from "../text/html";
 
 export const markdownFile = (path: string): boolean => /\.md$/i.test(path);
-
-export function headingText(heading: RootContent): string {
-  if (heading.type === "text" || heading.type === "inlineCode") return heading.value;
-  if (heading.type === "image" || heading.type === "imageReference") return heading.alt ?? "";
-  if (!("children" in heading)) return "";
-  return heading.children.map(headingText).join("");
-}
 
 export type MarkdownLink = { readonly url: string; readonly line: number; readonly kind: "link" | "image" };
 
