@@ -1,0 +1,70 @@
+import { expect, test } from "bun:test";
+import { renderRun } from "../src/cli/report";
+import type { CheckResult, Run } from "../src/result";
+
+const passed = { check: "comments", status: "passed" } satisfies CheckResult;
+const skipped = { check: "docs", status: "skipped", reason: "No Markdown files." } satisfies CheckResult;
+const refused = { check: "css-size", status: "refused", reason: "Declare the CSS inputs." } satisfies CheckResult;
+const failed = {
+  check: "docs",
+  status: "failed",
+  findings: [{
+    rule: "broken-link",
+    problem: "Missing target.",
+    fix: "Restore the guide.",
+    location: { path: "guide.md", line: 1 },
+  }],
+} satisfies CheckResult;
+
+test("exit 0 does not present a skipped check as a pass", () => {
+  const { exitCode, stdout, stderr } = renderRun([passed, skipped]);
+  expect(exitCode).toBe(0);
+  expect(stdout).toContain("comments: passed");
+  expect(stdout).toContain("docs: skipped");
+  expect(stdout).toContain(skipped.reason);
+  expect(stderr).toBe("");
+});
+
+test("a later pass does not clear a finding or drop its corrective action", () => {
+  const { exitCode, stdout, stderr } = renderRun([failed, passed]);
+  expect(exitCode).toBe(1);
+  expect(stdout).toContain("docs");
+  expect(stdout).toContain("broken-link");
+  expect(stdout).toContain("guide.md:1");
+  expect(stdout).toContain("Missing target.");
+  expect(stdout).toContain("Restore the guide.");
+  expect(stderr).toBe("");
+});
+
+test("a refusal takes precedence without hiding earlier or later results", () => {
+  const orders = [
+    [refused, failed, passed],
+    [passed, failed, refused],
+  ] satisfies Run[];
+  for (const run of orders) {
+    const { exitCode, stdout, stderr } = renderRun(run);
+    expect(exitCode).toBe(2);
+    expect(stdout).toContain("comments: passed");
+    expect(stdout).toContain("guide.md:1");
+    expect(stderr).toContain("css-size");
+    expect(stderr).toContain(refused.reason);
+    expect(stdout).not.toContain(refused.reason);
+    expect(stderr).not.toContain("guide.md");
+  }
+});
+
+test("a check with two findings does not discard the one without a file", () => {
+  const { exitCode, stdout } = renderRun([{
+    check: "links",
+    status: "failed",
+    findings: [
+      failed.findings[0],
+      { rule: "missing-route", problem: "Missing route.", fix: "Add the route." },
+    ],
+  }]);
+  expect(exitCode).toBe(1);
+  expect(stdout).toContain("guide.md:1");
+  expect(stdout).toContain("missing-route");
+  expect(stdout).toContain("Add the route.");
+  expect(stdout).not.toContain("undefined");
+});
