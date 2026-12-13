@@ -15,7 +15,7 @@ export const lint = section({
   )),
 });
 
-const config = v.pipe(jsonObject, v.strictObject({ adrIndex, advisories, comments, copy, cssSize, docs, lint }));
+export const config = v.pipe(jsonObject, v.strictObject({ adrIndex, advisories, comments, copy, cssSize, docs, lint }));
 
 export function checkConfig(value: unknown): CheckResult {
   const check = "config";

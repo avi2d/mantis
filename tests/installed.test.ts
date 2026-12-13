@@ -324,3 +324,23 @@ test("a fenced heading cannot fill a missing PR section and a file takes precede
   expect(result.status).toBe(1);
   expect(result.stdout).toContain('missing heading "Why"');
 });
+
+test("the installed editor schema rejects extra keys and every exported template passes its own outline", async () => {
+  const resolve = (path: string) => Bun.resolveSync("@avi2dg/mantis/" + path, consumer);
+  const schema: unknown = await Bun.file(resolve("config.schema.json")).json();
+  expect(schema).toMatchObject({
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    additionalProperties: false,
+    properties: {
+      lint: { properties: { gates: { uniqueItems: true } } },
+      cssSize: { properties: { inputs: { minItems: 1 }, maxLines: { type: "integer", minimum: 1 } } },
+    },
+  });
+  using repo = repository();
+  const names = ["adr", "changelog", "explanation", "how-to", "readme", "reference", "tutorial", "vision"];
+  const templates = names.map(template => ({ template, path: template + ".md" }));
+  for (const { path } of templates) repo.write(path, await Bun.file(resolve("templates/" + path)).text());
+  repo.write("mantis.core.json", JSON.stringify({ docs: { templates } }));
+  repo.commit();
+  expect(invoke(repo.root, "check", "docs")).toEqual({ status: 0, stdout: "docs: passed (8 files)\n", stderr: "" });
+});

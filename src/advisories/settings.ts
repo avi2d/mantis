@@ -1,8 +1,8 @@
 import * as v from "valibot";
 import { section } from "../settings";
 
-export const packageName = v.pipe(v.string(), v.regex(/^(?:@[a-z\d._~-]+\/)?[a-z\d._~-]+$/i, "Use a package name such as @org/tool."));
-export const advisoryId = v.pipe(v.string(), v.regex(/^[a-z\d][a-z\d._-]*$/i, "Use the advisory ID without spaces."));
+export const packageName = v.pipe(v.string(), v.regex(/^(?:@[A-Za-z\d._~-]+\/)?[A-Za-z\d._~-]+$/, "Use a package name such as @org/tool."));
+export const advisoryId = v.pipe(v.string(), v.regex(/^[A-Za-z\d][A-Za-z\d._-]*$/, "Use the advisory ID without spaces."));
 const calendarDate = "Use a valid date in YYYY-MM-DD format.";
 const acknowledgement = v.strictObject({
   package: packageName,
