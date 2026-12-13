@@ -26,10 +26,11 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: bun run typecheck
       - run: bun run test
-      - name: Check committed comments with the installed command
+      - name: Check committed settings and comments with the installed command
         run: |
           consumer=$(mktemp -d)
           bun pm pack --filename "$consumer/mantis.tgz"
           printf '%s\n' '{"private":true,"dependencies":{"@avi2dg/mantis":"file:./mantis.tgz"}}' > "$consumer/package.json"
           (cd "$consumer" && npm install --ignore-scripts --no-audit --no-fund)
+          "$consumer/node_modules/.bin/mantis" check config
           "$consumer/node_modules/.bin/mantis" check comments
