@@ -14,7 +14,7 @@
   ],
   "scripts": {
     "build": "bun run check:browser-pack && bun scripts/write-changelog.ts",
-    "lint": "oxlint && bun run lint:core && checks-test-layout && bash scripts/check-remaining-lint.sh",
+    "lint": "bun scripts/check-coverage.ts && oxlint && knip --no-config-hints && depcruise --config dependency-cruiser.config.ts packages scripts tests *.config.ts && bun run lint:core",
     "lint:core": "base=$(bash scripts/lint-base.sh) && bun run mantis lint ${base:+--base \"$base\"}",
     "mantis": "bun packages/core/src/command.ts",
     "typecheck": "tsc --noEmit && effect-tsgo diagnostics --project tsconfig.json --format text --strict",
