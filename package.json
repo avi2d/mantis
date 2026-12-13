@@ -6,20 +6,45 @@
   "type": "module",
   "packageManager": "bun@1.4.5",
   "workspaces": ["packages/browser"],
-  "files": ["dist/cli"],
+  "files": ["dist", "src/stylelint.json", "src/LICENSE-*.txt"],
   "bin": { "mantis": "./dist/cli/command.js" },
-  "exports": {},
+  "exports": {
+    "./dependency-cruiser": "./dist/dependency-cruiser.json",
+    "./dependency-cruiser/config": { "types": "./dist/dependency-policy.d.ts", "default": "./dist/dependency-policy.js" },
+    "./knip": { "types": "./dist/knip.d.ts", "default": "./dist/knip.js" },
+    "./stylelint": "./src/stylelint.json"
+  },
   "scripts": {
-    "prepack": "rm -rf dist/cli && bun build src/cli/command.ts --target=bun --packages external --splitting --outdir=dist/cli",
+    "prepack": "rm -rf dist && tsc -p tsconfig.presets.json && bun build src/cli/command.ts --target=bun --packages external --splitting --outdir=dist/cli",
     "test": "bun test",
     "check:browser-pack": "bun scripts/check-browser-pack.ts",
     "typecheck": "tsc --noEmit"
   },
-  "peerDependencies": { "jscpd": "~5.4.3" },
-  "peerDependenciesMeta": { "jscpd": { "optional": true } },
+  "peerDependencies": {
+    "dependency-cruiser": "~18.9.0",
+    "jscpd": "~5.4.3",
+    "knip": "~6.48.0",
+    "stylelint": "~17.16.0"
+  },
+  "peerDependenciesMeta": {
+    "dependency-cruiser": {
+      "optional": true
+    },
+    "jscpd": {
+      "optional": true
+    },
+    "knip": {
+      "optional": true
+    },
+    "stylelint": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@types/bun": "1.4.5",
     "@types/mdast": "4.0.4",
+    "dependency-cruiser": "18.9.0",
+    "knip": "6.48.0",
     "typescript": "7.0.2"
   },
   "dependencies": {
