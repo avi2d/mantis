@@ -12,6 +12,7 @@
     "typescript": "7.0.2"
   },
   "dependencies": {
-    "@babel/parser": "7.29.17"
+    "@babel/parser": "7.29.17",
+    "valibot": "1.6.0"
   }
 }

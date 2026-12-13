@@ -1,5 +1,6 @@
 import { parse, type ParserOptions } from "@babel/parser";
 import type { CheckResult, Finding } from "../result";
+import { commentSettings } from "./settings";
 
 type Source = { readonly path: string; readonly text: string };
 
@@ -37,8 +38,13 @@ function parseSource({ path, text }: Source) {
 
 const check = "comments";
 
-export function checkComments(source: Source): CheckResult {
+export function checkComments(source: Source, config: unknown = {}): CheckResult {
+  const settings = commentSettings(config);
+  if (!settings) return { check, status: "refused", reason: "Invalid comment settings." };
   const { path, text } = source;
+  if (settings.generatedFiles.has(path)) {
+    return { check, status: "skipped", reason: path + " is declared generated." };
+  }
   if (!/\.(?:[cm]?[jt]s|[jt]sx)$/.test(path)) {
     return { check, status: "skipped", reason: "Not a JavaScript or TypeScript file." };
   }
@@ -58,7 +64,7 @@ export function checkComments(source: Source): CheckResult {
     if (suppression.test(value)) report("suppression");
     if (header && license.test(value)) continue;
     if (type === "CommentBlock" && value.startsWith("*")) report("doc-block");
-    if (record.test(value) || issue.test(value)) report("record-pointer");
+    if (record.test(value) || issue.test(value) || settings.tracker?.test(value)) report("record-pointer");
   }
 
   const [first, ...rest] = findings;
