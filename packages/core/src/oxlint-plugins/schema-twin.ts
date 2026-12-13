@@ -1,5 +1,5 @@
 import type { CreateRule, ESTree, SourceCode } from "@oxlint/plugins";
-import { importBinding, propertyName, type Node } from "./ast";
+import { importBinding, propertyName, type Node } from "./ast.ts";
 
 type Primitive = "string" | "number" | "boolean" | "bigint";
 type Value = { kind: "primitive"; name: Primitive } | { kind: "literal"; value: string | number | boolean | bigint };

@@ -1,6 +1,8 @@
+import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { OxlintConfig, OxlintOverride } from "oxlint";
 
+const pluginExtension = extname(fileURLToPath(import.meta.url));
 const families = ["readability", "effect-channel", "data-shape", "bun-test"] as const;
 
 function selectedFamilies(rules: OxlintOverride["rules"]) {
@@ -18,7 +20,7 @@ function wirePlugins(override: OxlintOverride): OxlintOverride {
     ...override,
     jsPlugins: [
       ...override.jsPlugins ?? [],
-      ...plugins.map((plugin) => fileURLToPath(new URL(`./oxlint-plugins/${plugin}.js`, import.meta.url))),
+      ...plugins.map((plugin) => fileURLToPath(new URL(`./oxlint-plugins/${plugin}${pluginExtension}`, import.meta.url))),
     ],
   };
 }

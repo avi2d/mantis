@@ -1,6 +1,6 @@
 {
   "lint": {
     "profile": "standards",
-    "gates": ["suppressions", "secrets", "advisories"]
+    "gates": ["suppressions", "secrets", "advisories", "repetition"]
   }
 }

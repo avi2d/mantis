@@ -1,6 +1,6 @@
 # Changelog
 
-Every release of `mantis`, newest first, written by the release from its conventional commits.
+Mantis releases appear newest first.
 
 ## 0.3.0
 

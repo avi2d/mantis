@@ -1,5 +1,5 @@
 import type { CreateRule, ESTree, Plugin, SourceCode } from "@oxlint/plugins";
-import { binding, enclosingFunction, importBinding, isFunction, propertyName, type FunctionNode, type Node } from "./ast";
+import { binding, enclosingFunction, importBinding, isFunction, propertyName, type FunctionNode, type Node } from "./ast.ts";
 
 type ScopeSource = Pick<SourceCode, "getScope">;
 type Invocation = ESTree.CallExpression | ESTree.NewExpression;

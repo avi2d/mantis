@@ -2,15 +2,24 @@ import { Result, Schema } from "effect";
 import { AdvisoryId, advisoryKey, PackageName, type Acknowledgement } from "./advisory-settings";
 import type { Finding } from "./gate-result";
 
-const Package = Schema.Struct({
+const NpmPackage = Schema.Struct({
   package: Schema.Struct({ name: PackageName, ecosystem: Schema.Literal("npm") }),
   vulnerabilities: Schema.optionalKey(Schema.Array(Schema.Struct({ id: AdvisoryId }))),
+});
+
+const GitDependency = Schema.Struct({
+  package: Schema.Struct({
+    ecosystem: Schema.Literal("GIT"),
+    name: Schema.NonEmptyString,
+    commit: Schema.String.check(Schema.isPattern(/^[a-f0-9]{7,64}$/i)),
+  }),
+  vulnerabilities: Schema.optionalKey(Schema.Tuple([])),
 });
 
 const OsvReport = Schema.Struct({
   results: Schema.Array(Schema.Struct({
     source: Schema.Struct({ path: Schema.String, type: Schema.Literal("lockfile") }),
-    packages: Schema.Array(Package),
+    packages: Schema.Array(Schema.Union([NpmPackage, GitDependency])),
   })).check(Schema.isMinLength(1), Schema.isMaxLength(1)),
 });
 const decode = Schema.decodeUnknownResult(Schema.fromJsonString(OsvReport));

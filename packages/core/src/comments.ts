@@ -1,113 +1,79 @@
-import { parse, type ParserOptions } from "@babel/parser";
-import { extname } from "node:path";
+import { inspectComments } from "mantis-toolkit/src/comments";
+import { language, type Source } from "mantis-toolkit/src/source";
 import type { CommentSettings } from "./comment-settings";
 import type { Finding, GateResult } from "./gate-result";
-import { regularFile, type ChangedLines, type Snapshot } from "./snapshot";
-
-const extensions = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);
-const suppression = /(?:@ts-(?:expect-error|ignore|nocheck)|\b(?:eslint|oxlint|stylelint)-disable(?:-\w+)*|\b(?:biome|prettier)-ignore\b|\bjscpd:ignore\b)/;
-const record = /\bADR[\s-]\d+\b|\bdocs\/adr\b/;
-const issue = /\b(?:issue|pr|fixes|closes)\s+#\d+\b|\b[\w.-]+\/[\w.-]+#\d+\b|\bhttps?:\/\/[^\s]+\/(?:issues|pull)\/\d+\b/i;
-const license = /(?:^|\n)[\t *!]*(?:copyright\b|spdx-license-identifier:|all rights reserved\b|licen[cs]ed under\b|permission is hereby granted\b)/i;
-
-function parsedComments(path: string, source: string) {
-  const ext = extname(path);
-  const typescript = ext.endsWith("ts") || ext === ".tsx";
-  const plugins: NonNullable<ParserOptions["plugins"]> = ["decorators-legacy"];
-  if (typescript) plugins.push(["typescript", { dts: /\.d\.[cm]?ts$/.test(path) }]);
-  if (!typescript || ext === ".tsx") plugins.push("jsx");
-  try {
-    return parse(source, { sourceType: "unambiguous", plugins, attachComment: false, allowReturnOutsideFunction: !typescript });
-  } catch {
-    throw new Error(`Could not parse ${JSON.stringify(path)} as ${typescript ? "TypeScript" : "JavaScript"}.`);
-  }
-}
-
-function lineCounter(source: string) {
-  let line = 1;
-  let newline = source.indexOf("\n");
-  return (offset: number) => {
-    while (newline !== -1 && newline < offset) {
-      line += 1;
-      newline = source.indexOf("\n", newline + 1);
-    }
-    return line;
-  };
-}
-
-function touchesChanges(changes: readonly ChangedLines[] | undefined, first: number, last: number): boolean {
-  return changes === undefined || changes.some((change) => change.kind === "added"
-    ? change.first <= last && first <= change.last
-    : first <= change.after && change.after < last);
-}
+import { regularFile, type Entry, type Snapshot } from "./snapshot";
 
 const rules = {
   suppression: "Fix what the tool reports or stop running it on this file.",
   "record-pointer": "Remove the pointer. Keep the reason in the decision log and the history in the commit message.",
   "doc-block": "Use code or a short line comment for what the types cannot express.",
 };
-type CommentRule = keyof typeof rules;
 
-function violatedRules(value: string, block: boolean, licenseHeader: boolean, tracker: RegExp | undefined): CommentRule[] {
-  const violations: CommentRule[] = [];
-  if (suppression.test(value)) violations.push("suppression");
-  if (licenseHeader) return violations;
-  if (record.test(value) || issue.test(value) || tracker?.test(value)) violations.push("record-pointer");
-  if (block && value.startsWith("*")) violations.push("doc-block");
-  return violations;
+function source(texts: ReadonlyMap<string, string>, path: string): Source {
+  const text = texts.get(path);
+  if (text === undefined) throw new Error("Could not read a committed file.");
+  return { path, text };
 }
 
-function findInFile(
-  path: string, source: string, changes: readonly ChangedLines[] | undefined, tracker: RegExp | undefined,
-): Finding[] {
-  const ast = parsedComments(path, source);
-  const lineAt = lineCounter(source);
-  const findings: Finding[] = [];
-  let headerEnd: number | undefined = ast.program.interpreter?.end ?? 0;
-  for (const { start, end, type, value } of ast.comments ?? []) {
-    if (start === undefined || end === undefined) throw new Error(`Could not locate a comment in ${JSON.stringify(path)}.`);
-    const opening: boolean = headerEnd !== undefined && source.slice(headerEnd, start).trim() === "";
-    headerEnd = opening ? end : undefined;
-    const first = lineAt(start);
-    const last = lineAt(end - 1);
-    if (!touchesChanges(changes, first, last)) continue;
-    for (const rule of violatedRules(value, type === "CommentBlock", opening && license.test(value), tracker)) {
-      findings.push({ path, line: first, rule, fix: rules[rule] });
-    }
-  }
-  return findings;
+function originalFile(scope: Snapshot["scope"], path: string, generatedFiles: ReadonlySet<string>) {
+  if (scope.kind === "tree") return undefined;
+  const oldPath = scope.renamedFrom.get(path) ?? path;
+  const entry = scope.previous.get(path);
+  const mode = language(oldPath);
+  if (!entry || !regularFile(entry) || !mode || generatedFiles.has(oldPath)) return undefined;
+  return { path: oldPath, mode, entry };
 }
 
 function* sourceFiles(snapshot: Snapshot, generatedFiles: ReadonlySet<string>) {
   const { scope } = snapshot;
   const paths = scope.kind === "tree" ? snapshot.entries.keys() : scope.previous.keys();
   const files = Array.from(paths).flatMap((path) => {
-    if (generatedFiles.has(path)) return [];
     const entry = snapshot.entries.get(path);
-    if (!entry || !regularFile(entry) || !extensions.has(extname(path))) return [];
-    const before = scope.kind === "change" ? scope.previous.get(path) : undefined;
-    const changes = scope.kind === "change" && before && regularFile(before) ? scope.changedLines(before, entry) : undefined;
-    return changes?.length === 0 ? [] : [{ path, entry, changes }];
+    const mode = language(path);
+    if (!mode || !entry || !regularFile(entry) || generatedFiles.has(path)) return [];
+    const original = originalFile(scope, path, generatedFiles);
+    if (original?.mode === mode && original.entry.oid === entry.oid) return [];
+    return [{ path, entry, original }];
   });
-  const sources = snapshot.read(new Map(files.map(({ path, entry }) => [path, entry])));
-  for (const { path, changes } of files) {
-    const source = sources.get(path);
-    if (source === undefined) throw new Error("Could not read a committed file.");
-    yield { path, source, changes };
+  const current = new Map<string, Entry>();
+  const originals = new Map<string, Entry>();
+  for (const { path, entry, original } of files) {
+    current.set(path, entry);
+    if (original) originals.set(original.path, original.entry);
+  }
+  const sources = snapshot.read(current);
+  const previous = snapshot.read(originals);
+  for (const { path, original } of files) {
+    const file = source(sources, path);
+    yield original ? { ...file, original: source(previous, original.path) } : file;
   }
 }
 
+function checked(report: ReturnType<typeof inspectComments>) {
+  if (report.status === "timeout") throw new Error(`Comment comparison timed out for ${JSON.stringify(report.path)}.`);
+  if (report.status === "unreadable") {
+    const syntax = language(report.path) === "javascript" ? "JavaScript" : "TypeScript";
+    throw new Error(`Could not parse ${JSON.stringify(report.path)} as ${syntax}.`);
+  }
+  return report;
+}
+
 export function checkComments(snapshot: Snapshot, config: { readonly comments?: CommentSettings }): GateResult {
-  const prefixes = config.comments?.trackerKeyPrefixes ?? [];
-  const tracker = prefixes.length === 0
-    ? undefined
-    : new RegExp(`\\b(?:${prefixes.map((prefix) => RegExp.escape(prefix)).join("|")})-\\d+\\b`);
+  const policy = {
+    rules: ["suppression", "record-pointer", "doc-block"],
+    trackerKeyPrefixes: config.comments?.trackerKeyPrefixes ?? [],
+  } as const;
   const findings: Finding[] = [];
   let files = 0;
   const generatedFiles = new Set(config.comments?.generatedFiles);
-  for (const { path, source, changes } of sourceFiles(snapshot, generatedFiles)) {
+  for (const file of sourceFiles(snapshot, generatedFiles)) {
+    const report = checked(inspectComments(file, policy));
+    if (report.status === "skipped") continue;
     files += 1;
-    findings.push(...findInFile(path, source, changes, tracker));
+    for (const { line, rule } of report.findings) {
+      findings.push({ path: file.path, line, rule, fix: rules[rule] });
+    }
   }
   if (findings.length > 0) return { kind: "finding", findings };
   if (files === 0) {

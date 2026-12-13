@@ -1,6 +1,6 @@
 import type { CreateRule, ESTree, Plugin, SourceCode } from "@oxlint/plugins";
-import { propertyName, type FunctionNode, type Node } from "./ast";
-import { schemaTwin } from "./schema-twin";
+import { propertyName, type FunctionNode, type Node } from "./ast.ts";
+import { schemaTwin } from "./schema-twin.ts";
 
 const copyMethods = new Set(["concat", "slice", "toSpliced", "toSorted", "toReversed", "with"]);
 const reduceMethods = new Set(["reduce", "reduceRight"]);

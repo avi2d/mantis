@@ -1,12 +1,12 @@
-import { DEFAULT_ENTRY, defineConfig } from "@avi2dg/checks/knip";
+import { defineConfig } from "./packages/core/src/knip.ts";
 
-export default defineConfig({
-  entry: [],
+const { entry, include } = defineConfig({ presets: ["typescript", "bun-test"], entry: [] });
+
+export default {
+  include,
   workspaces: {
-    ".": { entry: [...DEFAULT_ENTRY] },
-    "packages/browser": { entry: ["src/index.ts", "src/command.ts", "src/hooks.ts"] },
-    "packages/core": { entry: ["src/command.ts", "src/write-schema.ts", "src/oxlint.ts", "src/knip.ts", "src/dependency-policy.ts",
+    ".": { entry },
+    "packages/core": { entry: ["src/oxlint.ts", "src/knip.ts", "src/dependency-policy.ts",
       "src/oxlint-plugins/{bun-test,data-shape,effect-channel,readability}.ts"] },
-    "packages/shared": { entry: ["src/index.ts"] },
   },
-});
+};
