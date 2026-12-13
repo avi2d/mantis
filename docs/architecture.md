@@ -48,11 +48,18 @@ A single check validates its own settings.
 A separate whole-configuration check rejects unknown keys and invalid settings in CI.
 Malformed input or invalid settings for the requested check must never turn into a pass.
 
-The internal [configuration check](../src/config.ts) recognizes only `comments` and `cssSize` so far.
-It reports an invalid setting as a finding because the setting itself is under review.
-The [comment check](../src/comments/check.ts) uses the same [comment schema](../src/comments/settings.ts) but ignores unrelated sections.
-It refuses invalid comment settings because it cannot determine which policy applies.
+### Why validation depends on the question
+
+`mantis check config` checks the optional `mantis.core.json` at `HEAD`.
+The [configuration check](../src/config.ts) validates the settings defined by Core 0.3.0 without running the listed checks.
+It reports malformed JSON or an invalid setting as a finding because the file itself is under review.
+The command skips an absent file and refuses a file it cannot read.
+
+`mantis check comments` uses the same [comment schema](../src/comments/settings.ts) but ignores unrelated sections.
+It refuses malformed JSON or invalid comment settings because it cannot determine which policy applies.
+An invalid CSS line limit does not prevent the [comment check](../src/comments/check.ts) from reporting a suppression.
 The [settings tests](../tests/settings.test.ts) exercise both outcomes on the same input.
+The [installed command tests](../tests/installed.test.ts) check that staging a fix does not change the result for a commit.
 
 ### Comment evidence
 
@@ -111,8 +118,9 @@ Harness does not distinguish a pass from a skip at this boundary.
 
 Harness forwards tracker prefixes but not the generated path list and uses a synthetic filename.
 The two checks therefore received different policy and path inputs.
-Compare equal inputs first, then test the host's stricter policy separately.
-Do not grant an edit exemption just because a repository declares a generated file.
+The same comparison with the installed rebuild at `1468254` and the Harness extension at `403e2e1` reproduced the difference.
+Removing the generated path from the Git policy made both callers refuse the same declaration.
+A repository's list of generated files does not grant permission to edit them.
 
 ## Evidence and cost
 
@@ -164,7 +172,8 @@ Callers must not infer that a check ran from exit 0 alone.
 The internal [result types](../src/result.ts) require a nonempty run and at least one finding for a failed check.
 The enclosing outcome names the check once for all its findings.
 The [terminal renderer](../src/cli/report.ts) puts refusals on standard error and the other outcomes on standard output.
-It escapes control characters at presentation time without changing the evidence.
+It escapes Unicode control and format characters and line and paragraph separators without changing the evidence.
+For example, the renderer prints a zero width space in a filename as `\u{200b}`.
 The [type checks](../tests/result.test.ts) need TypeScript, since Bun executes tests without checking types.
 The [report tests](../tests/report.test.ts) exercise the stream and exit rules in both orders.
 
