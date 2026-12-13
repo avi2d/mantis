@@ -1,31 +1,21 @@
 import { createCommentCheck } from "../comments/check";
 import type { CheckResult, Run } from "../result";
 import { GitInputError, readBlobs } from "./objects";
-import { snapshot, type Entry, type Scope } from "./snapshot";
+import { readConfig, settings } from "./settings";
+import { snapshot, type Scope } from "./snapshot";
 
 const check = "comments";
-const settings = "mantis.core.json";
 
 function unreadable(path: string): CheckResult {
   return { check, status: "refused", reason: "Could not read " + path + " as UTF-8." };
 }
 
-function readConfig(directory: string, entry: Entry | undefined): unknown {
-  if (!entry) return {};
-  if (!entry.regular) throw new GitInputError(settings + " must be a regular file.");
-  const text = readBlobs(directory, new Set([entry.id])).get(entry.id);
-  if (text === undefined) throw new GitInputError("Could not read " + settings + ".");
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new GitInputError(settings + " is not valid JSON.");
-  }
-}
-
 export function checkGitComments(directory: string, scope: Scope = { kind: "tree" }): Run {
   try {
     const snapshotData = snapshot(directory, scope, settings);
-    const run = createCommentCheck(readConfig(directory, snapshotData.config));
+    const config = readConfig(directory, snapshotData.config);
+    if (config.kind === "malformed") return [{ check, status: "refused", reason: config.problem }];
+    const run = createCommentCheck(config.kind === "loaded" ? config.value : {});
     if (run.status === "refused") return [run];
     const files = snapshotData.files.filter(file => run.appliesTo(file.path));
     const ids = new Set<string>();
