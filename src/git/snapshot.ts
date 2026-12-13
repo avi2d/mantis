@@ -13,21 +13,77 @@ function resolveHead(directory: string) {
   return head;
 }
 
-type Entry = { readonly regular: boolean; readonly id: string };
+export type Scope = { readonly kind: "tree" } | { readonly kind: "change"; readonly base: string };
+export type Entry = { readonly regular: boolean; readonly id: string };
+type Blob = { readonly path: string; readonly id: string };
+type File = Blob & { readonly original?: Blob };
 
-function readTree(directory: string, revision: string) {
+function regular(mode: string) {
+  return mode === "100644" || mode === "100755";
+}
+
+function readTree(directory: string, revision: string, only?: string) {
   const entries = new Map<string, Entry>();
-  const tree = gitText(directory, ["ls-tree", "-rz", "--full-tree", revision], "Could not read the committed tree.");
+  const args = only ? ["-z", "--full-tree", revision, "--", only] : ["-rz", "--full-tree", revision];
+  const tree = gitText(directory, ["ls-tree", ...args], "Could not read the committed tree.");
   for (const field of fields(tree)) {
-    const [, mode, id, path] = /^(\d+) (?:blob|commit) ([a-f0-9]+)\t(.+)$/s.exec(field) ?? [];
+    const [, mode, id, path] = /^(\d+) (?:blob|commit|tree) ([a-f0-9]+)\t(.+)$/s.exec(field) ?? [];
     if (!mode || !id || !oid.test(id) || !path || entries.has(path)) {
       throw new GitInputError("Git returned an invalid tree entry.");
     }
-    entries.set(path, { regular: mode === "100644" || mode === "100755", id });
+    entries.set(path, { regular: regular(mode), id });
   }
   return entries;
 }
 
-export function committedTree(directory: string) {
-  return readTree(directory, resolveHead(directory));
+function mergeBase(directory: string, base: string, head: string) {
+  const history = "Change scope requires full Git history.";
+  if (gitText(directory, ["rev-parse", "--is-shallow-repository"], history) !== "false\n") {
+    throw new GitInputError(history);
+  }
+  const problem = "Could not resolve the base commit.";
+  const tip = gitText(directory, ["rev-parse", "--verify", "--end-of-options", base + "^{commit}"], problem).trim();
+  if (!oid.test(tip)) throw new GitInputError(problem);
+  const unique = "Change scope requires one common merge base.";
+  const ancestor = gitText(directory, ["merge-base", "--all", "--", tip, head], unique).trim();
+  if (!oid.test(ancestor)) throw new GitInputError(unique);
+  return ancestor;
+}
+
+function changes(directory: string, base: string, head: string) {
+  const problem = "Could not read committed changes.";
+  const output = gitText(directory, [
+    "diff", "--raw", "--no-abbrev", "--find-renames", "-l0", "-z", "--no-relative",
+    "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", base, head, "--",
+  ], problem);
+  const records = fields(output);
+  const files: File[] = [];
+  for (let i = 0; i < records.length;) {
+    const header = records[i++];
+    const [, from, to, previous, id, status] =
+      /^:(\d{6}) (\d{6}) ([a-f0-9]+) ([a-f0-9]+) ([ADMT]|R\d{1,3})$/.exec(header ?? "") ?? [];
+    const oldPath = records[i++];
+    const path = status?.startsWith("R") ? records[i++] : oldPath;
+    if (!from || !to || !previous || !id || !oid.test(previous) || !oid.test(id) || !path || !oldPath) {
+      throw new GitInputError(problem);
+    }
+    if (!regular(to)) continue;
+    files.push(regular(from) ? { path, id, original: { path: oldPath, id: previous } } : { path, id });
+  }
+  return files;
+}
+
+export function snapshot(directory: string, scope: Scope, configPath: string) {
+  const head = resolveHead(directory);
+  if (scope.kind === "change") {
+    const base = mergeBase(directory, scope.base, head);
+    const config = readTree(directory, head, configPath).get(configPath);
+    return { config, files: changes(directory, base, head) };
+  }
+  const tree = readTree(directory, head);
+  const files: File[] = [];
+  for (const [path, entry] of tree) {
+    if (entry.regular) files.push({ path, id: entry.id });
+  }
+  return { config: tree.get(configPath), files };
 }

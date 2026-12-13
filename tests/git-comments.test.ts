@@ -83,3 +83,59 @@ test("checking duplicate blobs does not spawn Git or parse once per file", () =>
   expect(spawn.mock.calls.length).toBeLessThanOrEqual(16);
   expect(parse).toHaveBeenCalledTimes(1);
 });
+
+test("change scope does not report old comments after a rename or read dirty evidence", () => {
+  using repo = repository();
+  const path = "new\tλ.ts";
+  const old = directive + "console.log('unchanged');\n".repeat(4);
+  repo.write("old.ts", old);
+  repo.write("unrelated.ts", directive);
+  const base = repo.commit();
+  repo.git("mv", "old.ts", path);
+  repo.commit();
+  const scope = { kind: "change", base } as const;
+  expect(checkGitComments(repo.root, scope)[0].status).toBe("skipped");
+  repo.write(path, old + directive);
+  repo.git("rm", "unrelated.ts");
+  repo.commit();
+  repo.write(path, "");
+  repo.git("add", path);
+  repo.write(config, "{");
+  const results = checkGitComments(repo.root, scope);
+  expect(results).toHaveLength(1);
+  expect(results[0].findings).toHaveLength(1);
+  expect(results[0].findings?.[0].location).toEqual({ path, line: 6 });
+});
+
+test("a rename out of a generated path cannot inherit the original exclusion", () => {
+  using repo = repository();
+  repo.write(config, JSON.stringify({ comments: { generatedFiles: ["generated.ts"] } }));
+  repo.write("generated.ts", directive);
+  const base = repo.commit();
+  repo.git("mv", "generated.ts", "authored.ts");
+  repo.commit();
+  const [result] = checkGitComments(repo.root, { kind: "change", base });
+  expect(result.findings?.[0].location).toEqual({ path: "authored.ts", line: 1 });
+});
+
+test("change scope refuses an unresolved or unrelated base instead of reporting a clean tree", () => {
+  using repo = repository();
+  repo.write("file.ts", "");
+  repo.commit();
+  const other = repo.git("commit-tree", "HEAD^{tree}", "-m", "Unrelated");
+  for (const base of ["not-a-ref", other]) {
+    expect(checkGitComments(repo.root, { kind: "change", base })[0].status).toBe("refused");
+  }
+});
+
+test("a branch with an advanced base compares against the merge base, not its tip", () => {
+  using repo = repository();
+  repo.write("source.ts", directive);
+  const common = repo.commit();
+  repo.write("source.ts", "");
+  const base = repo.commit();
+  repo.git("checkout", "-q", "--detach", common);
+  repo.write("source.ts", directive + "const x = 1;\n");
+  repo.commit();
+  expect(checkGitComments(repo.root, { kind: "change", base })[0].status).toBe("passed");
+});
