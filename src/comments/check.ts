@@ -38,14 +38,19 @@ function violations({ block, value, licenseHeader }: ParsedComment, tracker: Reg
 }
 
 export function checkComments(evidence: Evidence, config: unknown = {}): CheckResult {
-  return createCommentCheck(config)(evidence);
+  const run = createCommentCheck(config);
+  return run.status === "ready" ? run.inspect(evidence) : run;
 }
 
-export function createCommentCheck(config: unknown = {}): (evidence: Evidence) => CheckResult {
+export function createCommentCheck(config: unknown = {}) {
   const settings = commentSettings(config);
-  if (!settings) return () => ({ check, status: "refused", reason: "Invalid comment settings." });
+  if (!settings) return { check, status: "refused", reason: "Invalid comment settings." } as const;
   const parse = createCommentParser();
-  return evidence => checkFile(evidence, settings, parse);
+  return {
+    status: "ready",
+    appliesTo: (path: string) => language(path) !== undefined && !settings.generatedFiles.has(path),
+    inspect: (evidence: Evidence) => checkFile(evidence, settings, parse),
+  } as const;
 }
 
 function checkFile(
