@@ -5,7 +5,7 @@ import type { CheckResult, Run } from "../result";
 import { configPath } from "../settings";
 import { GitInputError, readBlobs } from "./objects";
 import { readConfig } from "./settings";
-import { inputTree, type Scope } from "./snapshot";
+import { inputTree, type Scope, type Trees } from "./snapshot";
 
 type Inputs = ReturnType<typeof inputTree>;
 
@@ -57,7 +57,7 @@ async function checkInputs(directory: string, tree: Inputs, policy: Budget): Pro
   return first ? [first, ...rest] : [{ check, status: "skipped", reason: "No selected files changed." }];
 }
 
-export async function checkGitBudget(directory: string, scope: Scope, check: BudgetCheck): Promise<Run> {
+export async function checkGitBudget(directory: string, scope: Scope | Trees, check: BudgetCheck): Promise<Run> {
   try {
     const tree = inputTree(directory, scope, configPath);
     const config = readConfig(directory, tree.head.get(configPath));

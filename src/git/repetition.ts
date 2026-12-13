@@ -3,7 +3,7 @@ import { filters, type Policy, policyFile, readPolicy, ScanError } from "../repe
 import { createScanner } from "../repetition/scan";
 import type { Run } from "../result";
 import { GitInputError, readBlobBytes, readBlobs } from "./objects";
-import { committedTrees, type Entry, type Scope } from "./snapshot";
+import { committedTrees, type Entry, type Scope, type Trees } from "./snapshot";
 
 type Tree = ReadonlyMap<string, Entry>;
 type Files = ReadonlyMap<string, string>;
@@ -57,10 +57,10 @@ function contents(directory: string, files: Files) {
 
 const empty: Scan = { coverage: { sources: 0, formats: [] }, matches: [] };
 
-export function checkGitRepetition(directory: string, scope: Scope): Run {
+export function checkGitRepetition(directory: string, scope: Scope | Trees): Run {
   const check = "repetition";
   try {
-    const trees = committedTrees(directory, scope);
+    const trees = "head" in scope ? scope : committedTrees(directory, scope);
     const policy = policyAtHead(directory, trees.head);
     const files = select(trees.head, policy, "HEAD");
     const scan = createScanner(policy);

@@ -3,38 +3,38 @@ import { ScannerError } from "../scanners/pinned";
 import { GitInputError } from "../git/objects";
 import { committedTrees, type Scope, type Trees } from "../git/snapshot";
 import type { Run } from "../result";
-import { parseInvocation, type ScopedCheck } from "./arguments";
+import { gates, type Gate } from "../gates";
+import { parseInvocation } from "./arguments";
 import { renderRun } from "./report";
 
+const descriptions = {
+  "adr-index": "Check the records listed in the declared index.",
+  advisories: "Check bun.lock against the OSV advisory database.",
+  comments: "Check JavaScript and TypeScript comments.",
+  copy: "Check sentence length in selected Markdown and HTML files.",
+  "css-size": "Count physical lines in selected CSS files.",
+  docs: "Check local Markdown links and assigned document templates.",
+  repetition: "Check repeated lines with jscpd 5.4 and the committed .jscpd.json.",
+  secrets: "Scan committed files or patches and commit messages with Gitleaks.",
+  suppressions: "Check native Oxlint and Stylelint suppression counts.",
+} satisfies Record<Gate, string>;
+
 const help = `Usage: mantis check comments [--scope tree|change] [--base <ref>]
-       mantis check adr-index [--scope tree|change] [--base <ref>]
-       mantis check docs [--scope tree|change] [--base <ref>]
-       mantis check copy [--scope tree|change] [--base <ref>]
-       mantis check css-size [--scope tree|change] [--base <ref>]
-       mantis check repetition [--scope tree|change] [--base <ref>]
-       mantis check suppressions [--scope tree|change] [--base <ref>]
-       mantis check advisories [--scope tree|change] [--base <ref>]
-       mantis check secrets [--scope tree|change] [--base <ref>]
+       mantis check <gate> [--scope tree|change] [--base <ref>]
+       mantis lint [--scope tree|change] [--base <ref>]
        mantis check config
 
 Run at the repository root. All checks ignore local edits.
 Use --base to compare HEAD with the merge base instead of checking the full tree.
+Use lint to run the profile and gates selected in mantis.core.json.
+Use check config to validate the settings without running any gates.
 
-adr-index   Check the records listed in the declared index.
-docs        Check local Markdown links and assigned document templates.
-comments    Check JavaScript and TypeScript comments.
-copy        Check sentence length in selected Markdown and HTML files.
-css-size    Count physical lines in selected CSS files.
-repetition  Check repeated lines with jscpd 5.4 and the committed .jscpd.json.
-suppressions  Check native Oxlint and Stylelint suppression counts.
-advisories    Check bun.lock against the OSV advisory database.
-secrets       Scan committed files or patches and commit messages with Gitleaks.
-config      Validate mantis.core.json at HEAD without running the listed checks.
+${gates.map(name => name.padEnd(14) + descriptions[name]).join("\n")}
 
 Exit codes: 0 passed or skipped, 1 findings, 2 could not finish.`;
 
-async function execute(directory: string, check: ScopedCheck, scope: Scope, shared?: Trees): Promise<Run> {
-  const trees = () => shared ?? committedTrees(directory, scope);
+async function execute(directory: string, check: Gate, scope: Scope | Trees): Promise<Run> {
+  const trees = () => "head" in scope ? scope : committedTrees(directory, scope);
   try {
     switch (check) {
       case "adr-index": return (await import("../git/docs")).checkAdrIndex(directory, trees());
@@ -53,6 +53,33 @@ async function execute(directory: string, check: ScopedCheck, scope: Scope, shar
   }
 }
 
+async function lintRun(directory: string, scope: Scope): Promise<Run> {
+  const check = "lint";
+  try {
+    const trees = committedTrees(directory, scope);
+    const { policyAt } = await import("../git/policy");
+    const { lint } = await import("../config");
+    const policy = policyAt(directory, trees.head, { lint }).lint;
+    const selected = new Set(policy?.gates);
+    if (policy?.profile === "standards") {
+      selected.add("comments");
+      selected.add("docs");
+    }
+    const results = [];
+    for (const name of gates) {
+      if (!selected.has(name)) continue;
+      for (const result of await execute(directory, name, trees)) results.push(result);
+    }
+    const [first, ...rest] = results;
+    return first ? [first, ...rest] : [{
+      check, status: "refused", reason: "No lint gates enrolled. Run mantis check <gate> or set lint.gates or lint.profile in mantis.core.json.",
+    }];
+  } catch (error) {
+    if (!(error instanceof GitInputError)) throw error;
+    return [{ check, status: "refused", reason: error.message }];
+  }
+}
+
 async function main(args: readonly string[]) {
   const invocation = parseInvocation(args);
   if (invocation.kind === "help") {
@@ -66,6 +93,7 @@ async function main(args: readonly string[]) {
   const directory = process.cwd();
   const run = invocation.kind === "config"
     ? (await import("../git/config")).checkGitConfig(directory)
+    : invocation.kind === "lint" ? await lintRun(directory, invocation.scope)
     : await execute(directory, invocation.kind, invocation.scope);
   const { stdout, stderr, exitCode } = renderRun(run);
   if (stdout) console.log(stdout);

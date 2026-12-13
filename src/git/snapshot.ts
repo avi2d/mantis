@@ -89,7 +89,12 @@ function changes(directory: string, base: string, head: string) {
   return files;
 }
 
-export function inputTree(directory: string, scope: Scope, policyPath: string) {
+export function inputTree(directory: string, scope: Scope | Trees, policyPath: string) {
+  if ("head" in scope) {
+    if (scope.kind === "tree") return scope;
+    const paths = new Set(scope.files.map(file => file.path));
+    return { kind: "change", head: scope.head, changed: paths, previous: scope.before.get(policyPath) } as const;
+  }
   const revision = resolveHead(directory);
   const head = readTree(directory, revision);
   if (scope.kind === "tree") return { kind: "tree", head } as const;
@@ -138,14 +143,15 @@ export function changed(trees: Trees, path: string) {
   return before?.id !== after?.id || before?.mode !== after?.mode;
 }
 
-export function snapshot(directory: string, scope: Scope, configPath: string) {
-  const head = resolveHead(directory);
+export function snapshot(directory: string, scope: Scope | Trees, configPath: string) {
   if (scope.kind === "change") {
+    if ("head" in scope) return { config: scope.head.get(configPath), files: scope.files };
+    const head = resolveHead(directory);
     const base = mergeBase(directory, scope.base, head);
     const config = readTree(directory, head, configPath).get(configPath);
     return { config, files: changes(directory, base, head) };
   }
-  const tree = readTree(directory, head);
+  const tree = "head" in scope ? scope.head : readTree(directory, resolveHead(directory));
   const files: File[] = [];
   for (const [path, entry] of tree) {
     if (entry.regular) files.push({ path, id: entry.id });

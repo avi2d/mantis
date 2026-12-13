@@ -1,17 +1,12 @@
 import { parseArgs } from "node:util";
 import type { Scope } from "../git/snapshot";
 
-const scopedChecks = ["adr-index", "advisories", "comments", "copy", "css-size", "docs", "repetition", "secrets", "suppressions"] as const;
-export type ScopedCheck = typeof scopedChecks[number];
-
-function isScopedCheck(value: string | undefined): value is ScopedCheck {
-  return scopedChecks.some(name => name === value);
-}
+import { isGate, type Gate } from "../gates";
 
 type Invocation =
   | { readonly kind: "help" }
   | { readonly kind: "config" }
-  | { readonly kind: ScopedCheck; readonly scope: Scope }
+  | { readonly kind: Gate | "lint"; readonly scope: Scope }
   | { readonly kind: "invalid"; readonly reason: string };
 
 export function parseInvocation(args: readonly string[]): Invocation {
@@ -22,10 +17,15 @@ export function parseInvocation(args: readonly string[]): Invocation {
       ? { kind: "config" }
       : { kind: "invalid", reason: "Use mantis check config without options. It checks the file at HEAD." };
   }
-  if (command !== "check" || !isScopedCheck(check)) {
+  if (command === "lint") return scoped("lint", args.slice(1));
+  if (command !== "check" || !isGate(check)) {
     return { kind: "invalid", reason: "Use mantis --help to choose a check." };
   }
 
+  return scoped(check, flags);
+}
+
+function scoped(check: Gate | "lint", flags: readonly string[]): Invocation {
   const option = { type: "string", multiple: true } as const;
   try {
     const { values } = parseArgs({ args: flags, options: { scope: option, base: option } });

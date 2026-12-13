@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { gates } from "./gates";
 import { advisories } from "./advisories/settings";
 import { copy, cssSize } from "./budget/settings";
 import { adrIndex, docs } from "./docs/settings";
@@ -6,10 +7,7 @@ import { comments } from "./comments/settings";
 import type { CheckResult } from "./result";
 import { configPath, jsonObject, section } from "./settings";
 
-const gates = [
-  "adr-index", "advisories", "comments", "copy", "css-size", "docs", "repetition", "secrets", "suppressions",
-] as const;
-const lint = section({
+export const lint = section({
   profile: v.exactOptional(v.literal("standards")),
   gates: v.exactOptional(v.pipe(
     v.array(v.picklist(gates, "Choose a gate: " + gates.join(", ") + ".")),

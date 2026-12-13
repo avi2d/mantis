@@ -3,7 +3,7 @@ import type { CheckResult, Run } from "../result";
 import { configPath } from "../settings";
 import { GitInputError, readBlobs } from "./objects";
 import { readConfig } from "./settings";
-import { snapshot, type Scope } from "./snapshot";
+import { snapshot, type Scope, type Trees } from "./snapshot";
 
 const check = "comments";
 
@@ -11,7 +11,7 @@ function unreadable(path: string): CheckResult {
   return { check, status: "refused", reason: "Could not read " + path + " as UTF-8." };
 }
 
-export function checkGitComments(directory: string, scope: Scope = { kind: "tree" }): Run {
+export function checkGitComments(directory: string, scope: Scope | Trees = { kind: "tree" }): Run {
   try {
     const snapshotData = snapshot(directory, scope, configPath);
     const config = readConfig(directory, snapshotData.config);

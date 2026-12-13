@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { parseInvocation } from "../src/cli/arguments";
 
 test("empty or unknown selections cannot launch a tree check", () => {
-  for (const args of [[], ["check"], ["lint"], ["check", "other"], ["--help", "check"]]) {
+  for (const args of [[], ["check"], ["lint", "other"], ["check", "other"], ["--help", "check"]]) {
     expect(parseInvocation(args).kind).toBe("invalid");
   }
 });
@@ -14,6 +14,7 @@ test("a missing or conflicting revision cannot silently change scope", () => {
     ["--base=a", "--base", "b"], ["--scope", "tree", "--scope=tree"],
   ]) {
     expect(parseInvocation(["check", "comments", ...flags]).kind).toBe("invalid");
+    expect(parseInvocation(["lint", ...flags]).kind).toBe("invalid");
   }
 });
 

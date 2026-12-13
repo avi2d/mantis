@@ -288,3 +288,21 @@ test("a clean final tree cannot hide a removed secret or print its match in a hi
   expect(result.stdout + result.stderr).not.toContain(synthetic);
   expect(invoke(repo.root, "check", "secrets").status).toBe(0);
 }, 90000);
+
+test("lint refuses empty enrollment and reports each profile finding once even if another gate refuses", () => {
+  using repo = repository();
+  repo.write("guide.md", "[Missing](missing.md)");
+  repo.write("source.ts", "// " + "@ts-ignore\n");
+  repo.commit();
+  expect(invoke(repo.root, "lint").status).toBe(2);
+  repo.write("mantis.core.json", JSON.stringify({
+    lint: { profile: "standards", gates: ["docs", "comments", "css-size"] },
+  }));
+  repo.commit();
+  const result = invoke(repo.root, "lint");
+  expect(result.status).toBe(2);
+  expect(result.stdout.match(/\[suppression\]/g)).toHaveLength(1);
+  expect(result.stdout.match(/\[broken-link\]/g)).toHaveLength(1);
+  expect(result.stderr).toContain("css-size: refused:");
+  expect(invoke(repo.root, "check", "docs").status).toBe(1);
+});
