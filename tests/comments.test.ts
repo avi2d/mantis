@@ -86,12 +86,16 @@ test("reordering a function with its existing block does not introduce a new doc
   }
 });
 
-test("moving a suppression onto another statement does not inherit the original exemption", () => {
-  const first = "const a = 1;\n";
-  const second = "const b = 2;\n";
-  const original = { path, text: directive + "\n" + first + second };
-  const text = first + directive + "\n" + second;
-  expect(inspectComments({ path, text, original }, policy)).toEqual({
-    status: "checked", path, findings: [{ line: 2, rule: "suppression", fix: expect.any(String) }],
-  });
+test("moving a suppression up or down cannot silence a different statement", () => {
+  const lines = ["a();", "b();", "c();", "d();"];
+  const at = (index: number) => lines.toSpliced(index, 0, directive).join("\n");
+  for (const from of lines.keys()) {
+    const original = { path, text: at(from) };
+    for (const to of lines.keys()) {
+      if (from === to) continue;
+      expect(inspectComments({ path, text: at(to), original }, policy)).toEqual({
+        status: "checked", path, findings: [{ line: to + 1, rule: "suppression", fix: expect.any(String) }],
+      });
+    }
+  }
 });

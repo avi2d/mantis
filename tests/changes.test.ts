@@ -33,3 +33,9 @@ test("deleting text inside a block counts, shifting the whole block down does no
   expect(lines(block, "/* first */")).toEqual([1]);
   expect(lines(block, "\n" + block)).toEqual([]);
 });
+
+test("moving one commented call cannot hide a second copy", () => {
+  const call = "// note\nrun();\n";
+  const rest = "a();\nb();\nc();\n";
+  expect(lines(call + rest, rest + call + call)).toEqual([6]);
+});
