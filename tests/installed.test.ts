@@ -271,3 +271,20 @@ test("renaming a file neither creates suppression growth nor hides a new count u
   repo.commit();
   expect(check().status).toBe(2);
 });
+
+test("a clean final tree cannot hide a removed secret or print its match in a history finding", () => {
+  using repo = repository();
+  const synthetic = "ghp_" + new Bun.CryptoHasher("sha256").update("mantis synthetic detector fixture").digest("hex").slice(0, 36);
+  repo.write("note.txt", "clean\n");
+  const base = repo.commit();
+  repo.write("note.txt", synthetic + "\n");
+  const introduced = repo.commit();
+  repo.write("note.txt", "clean\n");
+  repo.commit();
+  const result = invoke(repo.root, "check", "secrets", "--base", base);
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain("[github-pat] note.txt:1:");
+  expect(result.stdout).toContain(introduced);
+  expect(result.stdout + result.stderr).not.toContain(synthetic);
+  expect(invoke(repo.root, "check", "secrets").status).toBe(0);
+}, 90000);
