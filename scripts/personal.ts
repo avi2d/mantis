@@ -2,10 +2,12 @@ import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
+import { Schema } from "effect";
 import { type Check, type Diagnostic, withOxlint } from "./personal-lsp.ts";
 
 const usage = `Usage: personal [--json] FILE...
        personal [--json] --stdin ts|tsx|js|jsx
+       personal --stream
 
 Advisory Oxlint review of complete files, not a diff or a type check.
 Use paths inside the current directory. Send unsaved text via --stdin.
@@ -27,9 +29,52 @@ type Result =
   | { status: "checked"; path: string; findings: readonly Diagnostic[] }
   | { status: "incomplete"; path: string; reason: string; findings: readonly Diagnostic[] };
 
-function languageOf(value: string): Language {
-  if (value === "ts" || value === "js" || value === "tsx" || value === "jsx") return value;
-  throw new Error();
+const languageSchema = Schema.Literals(["ts", "tsx", "js", "jsx"]);
+const languageOf = Schema.decodeUnknownSync(languageSchema);
+const isRequest = Schema.is(Schema.Struct({
+  id: Schema.Natural,
+  language: languageSchema,
+  text: Schema.String,
+}));
+
+function incompleteReason(text: string, findings: readonly Diagnostic[]) {
+  if (findings.some(f => f.rule === "syntax")) return "Syntax prevents a full review.";
+  if (/\b(?:eslint|oxlint)-disable\b/i.test(text)) return "Possible inline suppression; findings may be hidden.";
+  return undefined;
+}
+
+async function respond(line: string, check: Check) {
+  const request: unknown = JSON.parse(line);
+  if (!isRequest(request) || Object.keys(request).length !== 3) throw new Error();
+  const { id, language, text } = request;
+  if (id < 1 || !text.isWellFormed() || text.includes("\0") ||
+    Buffer.byteLength(text) > limit) throw new Error();
+  const findings = await check(language, text);
+  const status = incompleteReason(text, findings) ? "incomplete" : "checked";
+  const reply = { id, status, findings: findings.slice(0, 5), total: findings.length };
+  await new Promise<void>((done, reject) => {
+    process.stdout.write(JSON.stringify(reply) + "\n", error => error ? reject(error) : done());
+  });
+}
+
+async function stream(check: Check) {
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  let line = "";
+  for await (const chunk of process.stdin) {
+    if (!Buffer.isBuffer(chunk)) throw new Error();
+    let start = 0;
+    while (start < chunk.length) {
+      const end = chunk.indexOf(10, start);
+      const bytes = chunk.subarray(start, end < 0 ? undefined : end);
+      line += decoder.decode(bytes, { stream: end < 0 });
+      if (line.length > 6 * limit + 256) throw new Error();
+      if (end === -1) break;
+      await respond(line, check);
+      line = "";
+      start = end + 1;
+    }
+  }
+  if (line + decoder.decode()) throw new Error();
 }
 
 function safePath(path: string) {
@@ -82,12 +127,8 @@ async function review(input: Input, check: Check): Promise<Result> {
     const findings = await check(language, text);
     reason = "File changed or became unreadable during review. Retry.";
     if (input.kind === "file" && !bytes.equals(await fileBytes(path))) throw new Error();
-    if (findings.some(f => f.rule === "syntax")) {
-      return { status: "incomplete", path, findings, reason: "Syntax prevents a full review." };
-    }
-    if (/\b(?:eslint|oxlint)-disable\b/i.test(text)) {
-      return { status: "incomplete", path, findings, reason: "Possible inline suppression; findings may be hidden." };
-    }
+    const incomplete = incompleteReason(text, findings);
+    if (incomplete) return { status: "incomplete", path, findings, reason: incomplete };
     return { status: "checked", path, findings };
   } catch {
     return { status: "incomplete", path, reason, findings: [] };
@@ -135,8 +176,17 @@ async function main() {
 }
 
 try {
-  await main();
+  if (process.argv.length === 3 && process.argv[2] === "--stream") {
+    process.stdout.on("error", () => {
+      process.exitCode = 2;
+      process.stdin.destroy();
+    });
+    await withOxlint(stream);
+  } else {
+    await main();
+  }
 } catch {
+  process.stdin.destroy();
   console.error(usage);
   process.exitCode = 2;
 }

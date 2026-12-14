@@ -30,6 +30,30 @@ Pass explicit paths, not directories. For editor input use `--stdin ts`, `tsx`, 
 The command accepts UTF-8 up to 512 KiB per input. It refuses links, paths outside the working directory,
 node_modules, .git and common credential filenames. It does not consult Git ignore rules. Do not select sensitive files or pipe secrets into the command.
 
+## Check successive saves from a local agent
+
+Start `node "$MANTIS/scripts/personal.ts" --stream` with no other arguments. Keep stdin open to reuse
+one Oxlint server. Send one compact UTF-8 JSON object per line, ending each with LF:
+
+```json
+{"id":1,"language":"ts","text":"export function oldInput(x: any) { return x; }"}
+{"id":2,"language":"ts","text":"export function oldInput(x: unknown) { return x; }"}
+```
+
+Use a positive safe integer for `id`, one of `ts`, `tsx`, `js`, `jsx` for `language`, and the entire
+file for `text` (up to 512 KiB of UTF-8, no NUL or unpaired surrogates). Read one line from stdout
+per request, in order:
+
+```json
+{"id":1,"status":"checked","findings":[{"line":1,"column":29,"rule":"typescript(no-explicit-any)"}],"total":1}
+{"id":2,"status":"checked","findings":[],"total":0}
+```
+
+Only the first five findings are returned. `total` counts all findings. Syntax errors and possible
+inline suppressions yield `incomplete`, even if the list is empty. The next request can still run.
+Close stdin to stop the server (exit 0). Invalid requests, unterminated lines and transport failures
+end the stream with a nonzero exit. Never treat a missing reply as a clean check.
+
 ## Read the results
 
 The advisory profile looks for explicit `any`, TypeScript suppression comments covered by
@@ -37,7 +61,7 @@ The advisory profile looks for explicit `any`, TypeScript suppression comments c
 and duplicate object keys. It does not load a TypeScript project, check types or apply fixes.
 Use the project's normal checks as well.
 
-Locations are one-based lines and UTF-16 columns. Exit 0 means the review finished, even if findings
+Locations are one-based lines and UTF-16 columns. Outside stream mode, exit 0 means the review finished, even if findings
 were reported. Exit 2 means usage or review was incomplete. A failed input does not discard findings
 from the other files. With `--json`, read each result's `status` and `findings`, not just the exit code.
 A possible inline disable directive is marked incomplete because it could hide a finding.

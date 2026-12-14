@@ -79,19 +79,21 @@ async function initialize(rpc: MessageConnection, root: string, configPath: stri
   await rpc.sendNotification("initialized", {});
 }
 
-async function bounded<T>(pending: Promise<T>, failure?: Promise<never>, ms = 5000) {
-  const timeout = Promise.withResolvers<never>();
-  const timer = setTimeout(() => timeout.reject(new Error("Oxlint timed out")), ms);
-  const waits = [pending, timeout.promise];
-  if (failure) waits.push(failure);
+async function bounded<T>(pending: Promise<T>, failure?: AbortSignal, ms = 5000) {
+  const stop = Promise.withResolvers<never>();
+  const fail = () => stop.reject(new Error("Oxlint transport failed"));
+  failure?.addEventListener("abort", fail);
+  if (failure?.aborted) fail();
+  const timer = ms ? setTimeout(() => stop.reject(new Error("Oxlint timed out")), ms) : undefined;
   try {
-    return await Promise.race(waits);
+    return await Promise.race([pending, stop.promise]);
   } finally {
     clearTimeout(timer);
+    failure?.removeEventListener("abort", fail);
   }
 }
 
-function checker(rpc: MessageConnection, root: string, failure: Promise<never>): Check {
+function checker(rpc: MessageConnection, root: string, failure: AbortSignal): Check {
   let sequence = 0;
   return async (language, text) => {
     if (!Object.hasOwn(languages, language) || typeof text !== "string") throw new TypeError("Invalid document");
@@ -119,8 +121,8 @@ async function session(root: string, run: (check: Check) => Promise<void>) {
     cwd: root, env: { PATH: root, HOME: root, TMPDIR: root }, stdio: ["pipe", "pipe", "ignore"],
   });
   const closed = Promise.withResolvers<number | null>();
-  const failure = Promise.withResolvers<never>();
-  const fail = () => failure.reject(new Error("Oxlint transport failed"));
+  const failure = new AbortController();
+  const fail = () => failure.abort();
   server.once("error", fail);
   server.once("close", closed.resolve);
   const rpc = createMessageConnection(server.stdout, server.stdin);
@@ -133,13 +135,13 @@ async function session(root: string, run: (check: Check) => Promise<void>) {
   });
   try {
     rpc.listen();
-    await bounded(initialize(rpc, root, configPath), failure.promise);
-    await run(checker(rpc, root, failure.promise));
-    const result = await bounded(rpc.sendRequest<unknown>("shutdown"), failure.promise, 2000);
+    await bounded(initialize(rpc, root, configPath), failure.signal);
+    await bounded(run(checker(rpc, root, failure.signal)), failure.signal, 0);
+    const result = await bounded(rpc.sendRequest<unknown>("shutdown"), failure.signal, 2000);
     if (result !== null) throw new Error("Invalid Oxlint shutdown response");
     disconnected.dispose();
-    await bounded(rpc.sendNotification("exit"), failure.promise, 2000);
-    if (await bounded(closed.promise, failure.promise, 2000) !== 0) throw new Error("Oxlint exited abnormally");
+    await bounded(rpc.sendNotification("exit"), failure.signal, 2000);
+    if (await bounded(closed.promise, failure.signal, 2000) !== 0) throw new Error("Oxlint exited abnormally");
   } finally {
     rpc.dispose();
     if (server.exitCode === null && server.signalCode === null) {
