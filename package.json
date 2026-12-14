@@ -16,6 +16,7 @@
     "lint": "bun scripts/check-coverage.ts && oxlint && knip --no-config-hints && depcruise --config dependency-cruiser.config.ts packages scripts tests *.config.ts && bun run lint:core",
     "lint:core": "base=$(bash scripts/lint-base.sh) && bun run mantis lint ${base:+--base \"$base\"}",
     "mantis": "bun packages/core/src/command.ts",
+    "personal": "node scripts/personal.ts",
     "typecheck": "tsc --noEmit && effect-tsgo diagnostics --project tsconfig.json --format text --strict",
     "check:core-pack": "bun scripts/check-core-pack.ts",
     "test": "bun test ./tests"
@@ -31,7 +32,8 @@
     "knip": "6.48.0",
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2009",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "vscode-jsonrpc": "10.0.2"
   },
   "overrides": {
     "minimatch": "11.0.10"

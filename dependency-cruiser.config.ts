@@ -6,10 +6,11 @@ export default defineConfig({
   presets: ["typescript"],
   options: { parser: "swc" },
   orphans: [
+    "^scripts/personal[.]ts$",
     "^packages/core/src/(command|write-schema|oxlint|knip|dependency-policy|oxlint-plugins/(bun-test|data-shape|effect-channel|readability))[.]ts$",
     "^packages/shared/src/index[.]ts$",
   ],
-  devOnly: ["^tests/", "^scripts/core-(?:oxlint|stylelint|repetition|knip)-fixtures[.]ts$", bundledCore],
+  devOnly: ["^tests/", "^scripts/personal-lsp[.]ts$", "^scripts/core-(?:oxlint|stylelint|repetition|knip)-fixtures[.]ts$", bundledCore],
   forbidden: [
     {
       name: "core-only-imports-bundled-dev-dependencies",
