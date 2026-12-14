@@ -2,8 +2,7 @@ import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { Schema } from "effect";
-import { type Check, type Diagnostic, withOxlint } from "./personal-lsp.ts";
+import { type Check, type Diagnostic, isRequest, languageOf, withOxlint } from "./personal-lsp.ts";
 
 const usage = `Usage: personal [--json] FILE...
        personal [--json] --stdin ts|tsx|js|jsx
@@ -28,14 +27,6 @@ type Input = { kind: "file"; path: string } | { kind: "stdin"; language: Languag
 type Result =
   | { status: "checked"; path: string; findings: readonly Diagnostic[] }
   | { status: "incomplete"; path: string; reason: string; findings: readonly Diagnostic[] };
-
-const languageSchema = Schema.Literals(["ts", "tsx", "js", "jsx"]);
-const languageOf = Schema.decodeUnknownSync(languageSchema);
-const isRequest = Schema.is(Schema.Struct({
-  id: Schema.Natural,
-  language: languageSchema,
-  text: Schema.String,
-}));
 
 function incompleteReason(text: string, findings: readonly Diagnostic[]) {
   if (findings.some(f => f.rule === "syntax")) return "Syntax prevents a full review.";

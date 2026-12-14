@@ -6,7 +6,16 @@ import { pathToFileURL } from "node:url";
 import { Schema } from "effect";
 import { createMessageConnection, type MessageConnection } from "vscode-jsonrpc/node";
 
-const languages = { ts: "typescript", tsx: "typescriptreact", js: "javascript", jsx: "javascriptreact" };
+const languageSchema = Schema.Literals(["ts", "tsx", "js", "jsx"]);
+export const languageOf = Schema.decodeUnknownSync(languageSchema);
+export const isRequest = Schema.is(Schema.Struct({
+  id: Schema.Natural,
+  language: languageSchema,
+  text: Schema.String,
+}));
+const languages = {
+  ts: "typescript", tsx: "typescriptreact", js: "javascript", jsx: "javascriptreact",
+} satisfies Record<typeof languageSchema.Type, string>;
 const rules = {
   "typescript/no-explicit-any": "error",
   "typescript/ban-ts-comment": "error",
