@@ -1,0 +1,142 @@
+import { constants } from "node:fs";
+import { open, realpath } from "node:fs/promises";
+import { extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { parseArgs } from "node:util";
+import { type Check, type Diagnostic, withOxlint } from "./personal-lsp.ts";
+
+const usage = `Usage: personal [--json] FILE...
+       personal [--json] --stdin ts|tsx|js|jsx
+
+Advisory Oxlint review of complete files, not a diff or a type check.
+Use paths inside the current directory. Send unsaved text via --stdin.
+Exit 0: review complete (possibly with findings). Exit 2: incomplete.`;
+const limit = 512 * 1024;
+const hints = new Map([
+  ["typescript(no-explicit-any)", "Use a specific type or narrow unknown."],
+  ["typescript(ban-ts-comment)", "Check the suppressed TypeScript error."],
+  ["eslint(no-debugger)", "Remove the debugger statement."],
+  ["eslint(no-async-promise-executor)", "Avoid an async Promise executor; its rejection can be lost."],
+  ["eslint(no-unsafe-finally)", "Control flow in finally can override an earlier return or throw."],
+  ["eslint(no-dupe-keys)", "A duplicate object key can overwrite an earlier value."],
+  ["syntax", "Fix the syntax and check again."],
+]);
+
+type Language = Parameters<Check>[0];
+type Input = { kind: "file"; path: string } | { kind: "stdin"; language: Language };
+type Result =
+  | { status: "checked"; path: string; findings: readonly Diagnostic[] }
+  | { status: "incomplete"; path: string; reason: string; findings: readonly Diagnostic[] };
+
+function languageOf(value: string): Language {
+  if (value === "ts" || value === "js" || value === "tsx" || value === "jsx") return value;
+  throw new Error();
+}
+
+function safePath(path: string) {
+  const local = relative(process.cwd(), path);
+  const excluded = /^(?:\.git|node_modules|\.env(?:\..*)?|\.?credentials?(?:\..*)?|\.?secrets?(?:\..*)?)$/i;
+  if (!local || isAbsolute(local) || local.split(sep).some(part => part === ".." || excluded.test(part)) ||
+    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(path)) throw new Error();
+  return local;
+}
+
+async function fileBytes(path: string) {
+  const absolute = resolve(path);
+  if (await realpath(absolute) !== absolute) throw new Error();
+  const file = await open(absolute, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = await file.stat();
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > limit) throw new Error();
+    const bytes = Buffer.alloc(stat.size + 1);
+    const { bytesRead } = await file.read(bytes);
+    if (bytesRead !== stat.size) throw new Error();
+    return bytes.subarray(0, bytesRead);
+  } finally {
+    await file.close();
+  }
+}
+
+async function stdinBytes() {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of process.stdin) {
+    if (!Buffer.isBuffer(chunk)) throw new Error();
+    size += chunk.length;
+    if (size > limit) throw new Error();
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function review(input: Input, check: Check): Promise<Result> {
+  let path = input.kind === "stdin" ? "<stdin>" : "<excluded>";
+  let reason = "Use an allowed JS or TS file inside the current directory.";
+  try {
+    if (input.kind === "file") path = safePath(input.path);
+    const language = input.kind === "stdin" ? input.language : languageOf(extname(path).slice(1));
+    reason = "Expected readable UTF-8 up to 512 KiB, without links or binary data.";
+    const bytes = input.kind === "file" ? await fileBytes(path) : await stdinBytes();
+    if (bytes.includes(0)) throw new Error();
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    reason = "No reliable Oxlint reply. Check the Mantis installation and retry.";
+    const findings = await check(language, text);
+    reason = "File changed or became unreadable during review. Retry.";
+    if (input.kind === "file" && !bytes.equals(await fileBytes(path))) throw new Error();
+    if (findings.some(f => f.rule === "syntax")) {
+      return { status: "incomplete", path, findings, reason: "Syntax prevents a full review." };
+    }
+    if (/\b(?:eslint|oxlint)-disable\b/i.test(text)) {
+      return { status: "incomplete", path, findings, reason: "Possible inline suppression; findings may be hidden." };
+    }
+    return { status: "checked", path, findings };
+  } catch {
+    return { status: "incomplete", path, reason, findings: [] };
+  }
+}
+
+function show(results: readonly Result[], json: boolean) {
+  const checked = results.filter(r => r.status === "checked").length;
+  if (checked !== results.length) process.exitCode = 2;
+  if (json) {
+    console.log(JSON.stringify({ scope: "whole-file", results }));
+    return;
+  }
+  let count = 0;
+  for (const result of results) {
+    for (const { line, column, rule } of result.findings) {
+      count++;
+      console.log(`${result.path}:${line}:${column}  ${rule}  ${hints.get(rule) ?? ""}`);
+    }
+    if (result.status === "incomplete") console.error(`${result.path}: incomplete: ${result.reason}`);
+  }
+  console.log(`Personal review: ${checked}/${results.length} complete, ${count} ${count === 1 ? "finding" : "findings"} (whole files).`);
+}
+
+async function main() {
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: {
+    json: { type: "boolean" }, stdin: { type: "string" }, help: { type: "boolean", short: "h" },
+  } });
+  if (values.help) return console.log(usage);
+  const inputs: Input[] = positionals.map(path => ({ kind: "file", path }));
+  if (values.stdin !== undefined) {
+    if (inputs.length || process.stdin.isTTY) throw new Error();
+    inputs.push({ kind: "stdin", language: languageOf(values.stdin) });
+  }
+  if (!inputs.length) throw new Error();
+  const results: Result[] = [];
+  try {
+    await withOxlint(async check => {
+      for (const input of inputs) results.push(await review(input, check));
+    });
+  } catch {
+    results.push({ status: "incomplete", path: "<server>", findings: [], reason: "Oxlint session failed." });
+  }
+  show(results, values.json === true);
+}
+
+try {
+  await main();
+} catch {
+  console.error(usage);
+  process.exitCode = 2;
+}

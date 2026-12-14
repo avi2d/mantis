@@ -37,8 +37,8 @@ const isRelatedHint = Schema.is(Schema.Struct({
 }));
 const syntax = /^(?:Unexpected token|Expected `.+` but found `.+`|Unterminated (?:string|multiline comment)|Missing initializer in const declaration)$/;
 
-type Diagnostic = { line: number; column: number; rule: string };
-type Check = (language: keyof typeof languages, text: string) => Promise<readonly Diagnostic[]>;
+export type Diagnostic = { line: number; column: number; rule: string };
+export type Check = (language: keyof typeof languages, text: string) => Promise<readonly Diagnostic[]>;
 
 function findings(value: unknown, uri: string, version: number): readonly Diagnostic[] {
   if (!isPublication(value) || value.uri !== uri || value.version !== version) {

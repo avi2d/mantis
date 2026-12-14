@@ -21,6 +21,12 @@ To run only Core, use `bun run lint:core`.
 The [base selection script](scripts/lint-base.sh) uses `MANTIS_BASE` or falls back to `origin/main`.
 If the base already contains `HEAD` or there is no default base, Core checks the committed tree.
 
+## Review selected files with Oxlint
+
+For local feedback, run `bun run personal scripts/personal.ts` or send an edit through stdin.
+See [personal review](docs/personal-review.md) for running it from another project without installing anything there.
+This checks whole files, not authorship. It does not replace project checks.
+
 ## Check committed files with Core
 
 1. Run `npm install --save-dev @avi2dg/mantis`.
