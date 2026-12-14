@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { Schema } from "effect";
 import { createMessageConnection, type MessageConnection } from "vscode-jsonrpc/node";
 
-const languageSchema = Schema.Literals(["ts", "tsx", "js", "jsx"]);
+const languageSchema = Schema.Literals(["ts", "d.ts", "tsx", "js", "jsx"]);
 export const languageOf = Schema.decodeUnknownSync(languageSchema);
 export const isRequest = Schema.is(Schema.Struct({
   id: Schema.Natural,
@@ -14,7 +14,7 @@ export const isRequest = Schema.is(Schema.Struct({
   text: Schema.String,
 }));
 const languages = {
-  ts: "typescript", tsx: "typescriptreact", js: "javascript", jsx: "javascriptreact",
+  ts: "typescript", "d.ts": "typescript", tsx: "typescriptreact", js: "javascript", jsx: "javascriptreact",
 } satisfies Record<typeof languageSchema.Type, string>;
 const rules = {
   "typescript/no-explicit-any": "error",
@@ -32,8 +32,8 @@ const isPublication = Schema.is(Schema.Struct({
   version: Schema.Natural,
   diagnostics: Schema.Array(Schema.Struct({
     source: Schema.Literal("oxc"),
-    severity: Schema.Literals([1, 4]),
-    code: Schema.optionalKey(Schema.Literals(["", ...codes])),
+    severity: Schema.Literals([1, 2, 3, 4]),
+    code: Schema.optionalKey(Schema.String),
     message: Schema.String,
     range,
   })),
@@ -47,9 +47,14 @@ const isRelatedHint = Schema.is(Schema.Struct({
 const syntax = /^(?:Unexpected token|Expected `.+` but found `.+`|Unterminated (?:string|multiline comment)|Missing initializer in const declaration)$/;
 
 export type Diagnostic = { line: number; column: number; rule: string };
-export type Check = (language: keyof typeof languages, text: string) => Promise<readonly Diagnostic[]>;
+export type Check = (language: keyof typeof languages, text: string) => Promise<readonly Diagnostic[] | undefined>;
 
-function findings(value: unknown, uri: string, version: number): readonly Diagnostic[] {
+function ruleFor(code: string | undefined, message: string) {
+  if (code) return codes.includes(code) ? code : undefined;
+  return syntax.test(message) ? "syntax" : undefined;
+}
+
+function findings(value: unknown, uri: string, version: number): readonly Diagnostic[] | undefined {
   if (!isPublication(value) || value.uri !== uri || value.version !== version) {
     throw new Error("Invalid Oxlint publication");
   }
@@ -62,10 +67,12 @@ function findings(value: unknown, uri: string, version: number): readonly Diagno
       const linked = value.diagnostics.some((item) =>
         item.severity === 1 && item.range.start.line === line && item.range.start.character === character
       );
-      if (location.uri === uri && linked) continue;
+      if (location.uri !== uri) throw new Error("Mismatched Oxlint hint URI");
+      if (linked) continue;
     }
-    if (severity !== 1 || (!code && !syntax.test(message))) throw new Error("Unknown Oxlint diagnostic");
-    results.push({ line: start.line + 1, column: start.character + 1, rule: code || "syntax" });
+    const rule = ruleFor(code, message);
+    if (severity !== 1 || !rule) return undefined;
+    results.push({ line: start.line + 1, column: start.character + 1, rule });
   }
   return results;
 }
@@ -122,7 +129,7 @@ function checker(rpc: MessageConnection, root: string, failure: AbortSignal): Ch
   };
 }
 
-async function session(root: string, run: (check: Check) => Promise<void>) {
+async function session(root: string, run: (check: Check) => Promise<void>, failure: AbortController) {
   const configPath = join(root, ".oxlintrc.json");
   writeFileSync(configPath, JSON.stringify({ plugins: ["typescript"], categories: { correctness: "off" }, rules }));
   const cli = join(import.meta.dirname, "../node_modules/oxlint/bin/oxlint");
@@ -130,7 +137,6 @@ async function session(root: string, run: (check: Check) => Promise<void>) {
     cwd: root, env: { PATH: root, HOME: root, TMPDIR: root }, stdio: ["pipe", "pipe", "ignore"],
   });
   const closed = Promise.withResolvers<number | null>();
-  const failure = new AbortController();
   const fail = () => failure.abort();
   server.once("error", fail);
   server.once("close", closed.resolve);
@@ -161,10 +167,17 @@ async function session(root: string, run: (check: Check) => Promise<void>) {
 }
 
 export async function withOxlint(run: (check: Check) => Promise<void>): Promise<void> {
-  const root = mkdtempSync(join(realpathSync(tmpdir()), "mantis-oxlint-"));
+  const failure = new AbortController();
+  const interrupt = () => failure.abort();
+  process.on("SIGINT", interrupt);
+  process.on("SIGTERM", interrupt);
+  let root: string | undefined;
   try {
-    await session(root, run);
+    root = mkdtempSync(join(realpathSync(tmpdir()), "mantis-oxlint-"));
+    await session(root, run, failure);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    process.off("SIGINT", interrupt);
+    process.off("SIGTERM", interrupt);
+    if (root) rmSync(root, { recursive: true, force: true });
   }
 }
